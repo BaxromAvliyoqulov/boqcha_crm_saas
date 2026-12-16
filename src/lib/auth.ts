@@ -1,0 +1,31 @@
+import "server-only";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { createClient } from "./supabase/server";
+
+export type Profile = {
+  id: string;
+  org_id: string;
+  role: "owner" | "teacher";
+  full_name: string;
+  can_take_payments: boolean;
+};
+
+export const getSession = cache(async () => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) redirect("/login");
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, org_id, role, full_name, can_take_payments")
+    .eq("id", data.user.id)
+    .single<Profile>();
+  if (!profile) redirect("/login?error=profile");
+  return { supabase, profile };
+});
+
+export async function requireOwner() {
+  const session = await getSession();
+  if (session.profile.role !== "owner") redirect("/attendance");
+  return session;
+}

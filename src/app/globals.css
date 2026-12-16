@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@layer base {
+  body { @apply bg-slate-50 text-slate-900; }
+  h1 { @apply text-2xl font-bold; }
+  h2 { @apply text-lg font-semibold; }
+}
+
+@layer components {
+  .card { @apply rounded-xl border border-slate-200 bg-white p-4; }
+  .input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base; }
+  .label { @apply grid gap-1 text-sm font-medium text-slate-700; }
+  .btn { @apply inline-flex justify-center rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700 disabled:opacity-50; }
+  .btn-light { @apply inline-flex justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-100 disabled:opacity-50; }
+  .btn-danger { @apply inline-flex justify-center rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50; }
+  .error { @apply text-sm text-red-700; }
+  .table { @apply w-full text-sm [&_td]:border-t [&_td]:border-slate-100 [&_td]:p-2 [&_th]:p-2 [&_th]:text-left [&_th]:text-slate-500; }
+}
