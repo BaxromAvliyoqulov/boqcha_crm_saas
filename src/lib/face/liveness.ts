@@ -53,3 +53,4 @@ export function isLiveSequence(samples: LivenessMetrics[]): boolean {
     range(samples.map((s) => s.mouth)) >= 0.05
   );
 }
+
