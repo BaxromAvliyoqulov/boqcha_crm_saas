@@ -6,7 +6,7 @@ import { listGroups } from "@/lib/data";
 import { createChild } from "../actions";
 
 export default async function NewChildPage() {
-  const { supabase } = await getSession();
+  const { supabase, profile } = await getSession();
   const groups = await listGroups(supabase);
   return (
     <>
@@ -27,6 +27,9 @@ export default async function NewChildPage() {
             </select>
           </label>
           <label className="label">Oylik badal (so&apos;m)<input className="input" name="monthly_fee" inputMode="numeric" /></label>
+          {profile.role === "owner" && (
+            <label className="label">Eski qarz (so&apos;m)<input className="input" name="opening_debt" inputMode="numeric" placeholder="0" /></label>
+          )}
           <FaceCapture />
         </ActionForm>
       )}

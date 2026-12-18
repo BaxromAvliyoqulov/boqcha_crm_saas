@@ -16,7 +16,7 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
 
   const owner = profile.role === "owner";
   const { start, end } = monthRange(undefined);
-  const [balances, groups, photos, payments, days] = await Promise.all([
+  const [balances, groups, photos, payments, days, openingCharge] = await Promise.all([
     getBalances(supabase),
     listGroups(supabase),
     photoUrls(supabase, [child.photo_path]),
@@ -24,6 +24,9 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
       supabase.from("payments").select("id, amount, paid_on, note").eq("child_id", id)
         .order("paid_on", { ascending: false }).order("id").range(a, b)),
     supabase.from("attendance").select("date").eq("child_id", id).gte("date", start).lt("date", end).order("date"),
+    owner
+      ? supabase.from("charges").select("amount").eq("child_id", id).eq("period", "1970-01-01").maybeSingle<{ amount: number }>()
+      : Promise.resolve({ data: null }),
   ]);
   const b = balances.get(id);
 
@@ -100,6 +103,10 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
               Oylik badal (so&apos;m)
               <input className="input" name="monthly_fee" inputMode="numeric" defaultValue={child.monthly_fee} required />
               <span className="font-normal text-slate-500">O&apos;zgarish keyingi oydan qo&apos;llanadi.</span>
+            </label>
+            <label className="label">
+              Eski qarz (so&apos;m)
+              <input className="input" name="opening_debt" inputMode="numeric" defaultValue={openingCharge.data?.amount ?? 0} />
             </label>
           </ActionForm>
           <ActionForm

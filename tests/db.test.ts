@@ -160,4 +160,9 @@ describe("himoyalangan ustunlar va o'chirish", () => {
     const rows = await admin(`select (period = current_period()) as now from charges where child_id='${KID2}'`);
     expect(rows).toEqual([{ now: true }]);
   });
+  it("eski qarz (1970-01-01) child_balances da qarz bo'lib ko'rinadi", async () => {
+    await db.exec(`insert into charges (child_id, period, amount) values ('${KID2}', '1970-01-01', 250000)`);
+    const rows = await as(OWNER, `select debt from child_balances where child_id='${KID2}'`);
+    expect(rows).toEqual([{ debt: 250000 }]);
+  });
 });

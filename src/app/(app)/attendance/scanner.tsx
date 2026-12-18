@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Camera } from "@/components/camera";
 import { describeFace, loadFaceApi } from "@/lib/face/api";
+import { isLiveSequence, type LivenessMetrics } from "@/lib/face/liveness";
 import { findMatch, type KnownFace } from "@/lib/face/match";
 import { today } from "@/lib/format";
 import { mark, unmark } from "./actions";
@@ -55,6 +56,7 @@ export function Scanner({ date, kids, groups, faces }: {
     let timer: ReturnType<typeof setTimeout>;
     let last = "";
     let streak = 0;
+    let livenessSamples: LivenessMetrics[] = [];
     const visible = new Set(kids.filter((c) => !group || c.groupId === group).map((c) => c.id));
     const known = faces.filter((f) => visible.has(f.childId));
     const names = new Map(kids.map((c) => [c.id, c.name]));
@@ -73,11 +75,27 @@ export function Scanner({ date, kids, groups, faces }: {
           } else if (!id) {
             setStatus("Tanilmadi. Ro'yxatdan qo'lda belgilang.");
           }
-          streak = id && id === last ? streak + 1 : id ? 1 : 0;
+          if (id && id === last) {
+            streak += 1;
+            if ("liveness" in result && result.liveness) {
+              livenessSamples = [...livenessSamples.slice(-9), result.liveness];
+            }
+          } else if (id) {
+            streak = 1;
+            livenessSamples = "liveness" in result && result.liveness ? [result.liveness] : [];
+          } else {
+            streak = 0;
+            livenessSamples = [];
+          }
           last = id ?? "";
           if (id && streak >= CONFIRM_FRAMES) {
-            if (presentRef.current.has(id)) setStatus(`${names.get(id)}: allaqachon belgilangan`);
-            else if (await toggle(id, "face")) setStatus(`✓ ${names.get(id)} keldi`);
+            if (presentRef.current.has(id)) {
+              setStatus(`${names.get(id)}: allaqachon belgilangan`);
+            } else if (!isLiveSequence(livenessSamples)) {
+              setStatus(`${names.get(id)}: jonlilik uchun ko'zingizni pirpirating yoki boshingizni sal buring`);
+            } else if (await toggle(id, "face")) {
+              setStatus(`✓ ${names.get(id)} keldi`);
+            }
           }
         }
       } catch {

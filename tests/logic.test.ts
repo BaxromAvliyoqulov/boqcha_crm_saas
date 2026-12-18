@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findMatch, type KnownFace } from "../src/lib/face/match";
+import { extractLivenessMetrics, isLiveSequence, type Point } from "../src/lib/face/liveness";
 import { parseFaceInput } from "../src/lib/face/parse";
 import { csvCell, loginToEmail, monthRange, parseAmount, today } from "../src/lib/format";
 
@@ -46,4 +47,31 @@ describe("formatlar", () => {
     expect(loginToEmail("a@b")).toBeNull();
   });
   it("CSV formulaga aylanmaydi", () => expect(csvCell("=1+1")).toBe(`"'=1+1"`));
+});
+
+describe("yuz jonliligi", () => {
+  const sample = { ear: 0.3, yaw: 0, pitch: 0.2, mouth: 0.05 };
+  it("bir xil (statik rasm) kadrlarni jonli deb hisoblamaydi", () => {
+    expect(isLiveSequence([sample, sample, sample])).toBe(false);
+    expect(isLiveSequence([sample, sample])).toBe(false);
+  });
+  it("ko'z pirpiratish yoki bosh burilishini jonli deb tan oladi", () => {
+    expect(isLiveSequence([sample, { ...sample, ear: 0.18 }, sample])).toBe(true);
+    expect(isLiveSequence([sample, { ...sample, yaw: 0.07 }, sample])).toBe(true);
+  });
+  it("68 nuqtadan ko'rsatkichlarni hisoblaydi", () => {
+    const pts: Point[] = Array.from({ length: 68 }, () => ({ x: 50, y: 50 }));
+    pts[36] = { x: 20, y: 40 }; pts[39] = { x: 30, y: 40 };
+    pts[37] = { x: 23, y: 38 }; pts[41] = { x: 23, y: 42 };
+    pts[38] = { x: 27, y: 38 }; pts[40] = { x: 27, y: 42 };
+    pts[42] = { x: 70, y: 40 }; pts[45] = { x: 80, y: 40 };
+    pts[43] = { x: 73, y: 38 }; pts[47] = { x: 73, y: 42 };
+    pts[44] = { x: 77, y: 38 }; pts[46] = { x: 77, y: 42 };
+    pts[30] = { x: 50, y: 55 };
+    pts[62] = { x: 50, y: 70 }; pts[66] = { x: 50, y: 74 };
+    const m = extractLivenessMetrics(pts);
+    expect(m).not.toBeNull();
+    expect(m!.ear).toBeCloseTo(0.4, 2);
+    expect(extractLivenessMetrics(pts.slice(0, 10))).toBeNull();
+  });
 });

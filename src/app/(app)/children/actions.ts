@@ -6,6 +6,17 @@ import { dbError, text, type ActionState } from "@/lib/action";
 import { getSession, requireOwner } from "@/lib/auth";
 import { parseFaceInput } from "@/lib/face/parse";
 import { money, parseAmount } from "@/lib/format";
+import { createAdmin } from "@/lib/supabase/server";
+
+const OPENING_DEBT_PERIOD = "1970-01-01";
+
+async function saveOpeningDebt(childId: string, amount: number) {
+  const admin = createAdmin();
+  if (amount > 0) {
+    return admin.from("charges").upsert({ child_id: childId, period: OPENING_DEBT_PERIOD, amount }, { onConflict: "child_id,period" });
+  }
+  return admin.from("charges").delete().eq("child_id", childId).eq("period", OPENING_DEBT_PERIOD);
+}
 
 type Db = Awaited<ReturnType<typeof getSession>>["supabase"];
 
@@ -37,8 +48,11 @@ export async function createChild(_: ActionState, data: FormData): Promise<Actio
   const phone = text(data, "phone");
   const group_id = text(data, "group_id");
   const monthly_fee = parseAmount(text(data, "monthly_fee") || "0");
+  const opening_debt = parseAmount(text(data, "opening_debt") || "0");
   if (!first_name || !last_name || !phone || !group_id) return { error: "Ism, familiya, telefon va guruhni kiriting." };
   if (monthly_fee === null) return { error: "Badal faqat raqam bo'lsin." };
+  if (opening_debt === null) return { error: "Eski qarz faqat raqam bo'lsin." };
+  if (opening_debt > 0 && profile.role !== "owner") return { error: "Eski qarzni faqat egasi kirita oladi." };
   const { face, error: faceError } = readFace(data);
   if (faceError) return { error: faceError };
 
@@ -47,6 +61,10 @@ export async function createChild(_: ActionState, data: FormData): Promise<Actio
     .from("children")
     .insert({ id, org_id: profile.org_id, group_id, first_name, last_name, phone, monthly_fee });
   if (error) return dbError(error);
+  if (opening_debt > 0) {
+    const debtRes = await saveOpeningDebt(id, opening_debt);
+    if (debtRes.error) return dbError(debtRes.error);
+  }
 
   const warning = face && (await saveFace(supabase, profile.org_id, id, face)) ? "?photo=failed" : "";
   revalidatePath("/children");
@@ -69,15 +87,20 @@ export async function updateFace(childId: string, _: ActionState, data: FormData
 export async function updateChild(childId: string, _: ActionState, data: FormData): Promise<ActionState> {
   const { supabase } = await requireOwner();
   const monthly_fee = parseAmount(text(data, "monthly_fee"));
+  const opening_debt = parseAmount(text(data, "opening_debt") || "0");
   const values = {
     first_name: text(data, "first_name"),
     last_name: text(data, "last_name"),
     phone: text(data, "phone"),
     group_id: text(data, "group_id"),
   };
-  if (Object.values(values).some((v) => !v) || monthly_fee === null) return { error: "Maydonlarni to'g'ri to'ldiring." };
+  if (Object.values(values).some((v) => !v) || monthly_fee === null || opening_debt === null) {
+    return { error: "Maydonlarni to'g'ri to'ldiring." };
+  }
   const { error } = await supabase.from("children").update({ ...values, monthly_fee }).eq("id", childId);
   if (error) return dbError(error);
+  const debtRes = await saveOpeningDebt(childId, opening_debt);
+  if (debtRes.error) return dbError(debtRes.error);
   revalidatePath(`/children/${childId}`);
   return { ok: "Saqlandi." };
 }
