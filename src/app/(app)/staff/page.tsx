@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/action-form";
+import { PasswordInput } from "@/components/password-input";
 import { requireOwner } from "@/lib/auth";
 import { createTeacher, deleteTeacher, saveTeacher } from "./actions";
 
@@ -17,7 +18,7 @@ export default async function StaffPage() {
         <h2>Yangi tarbiyachi</h2>
         <label className="label">Ism familiya<input className="input" name="full_name" required /></label>
         <label className="label">Login<input className="input" name="login" autoCapitalize="none" autoComplete="off" required /></label>
-        <label className="label">Parol<input className="input" name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
+        <label className="label">Parol<PasswordInput name="password" autoComplete="new-password" minLength={8} required /></label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="can_take_payments" /> To&apos;lov qabul qila oladi
         </label>
@@ -27,7 +28,7 @@ export default async function StaffPage() {
           <p className="text-sm text-slate-500">Login: {t.login}</p>
           <ActionForm action={saveTeacher.bind(null, t.id)} submit="Saqlash" className="grid gap-2">
             <input className="input" name="full_name" defaultValue={t.full_name} required aria-label="Ism familiya" />
-            <input className="input" name="password" type="password" autoComplete="new-password" placeholder="Yangi parol (o'zgartirish shart emas)" />
+            <PasswordInput name="password" autoComplete="new-password" placeholder="Yangi parol (o'zgartirish shart emas)" />
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="can_take_payments" defaultChecked={t.can_take_payments} /> To&apos;lov qabul qila oladi
             </label>
