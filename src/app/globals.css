@@ -20,3 +20,8 @@
   .error { @apply rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700; }
   .table { @apply w-full text-sm [&_td]:border-t [&_td]:border-slate-100 [&_td]:p-2.5 [&_th]:p-2.5 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-slate-400; }
 }
+
+@keyframes nav-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}

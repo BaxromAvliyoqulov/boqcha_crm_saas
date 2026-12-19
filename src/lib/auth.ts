@@ -13,12 +13,13 @@ export type Profile = {
 
 export const getSession = cache(async () => {
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) redirect("/login");
+  const { data } = await supabase.auth.getClaims();
+  const userId = typeof data?.claims?.sub === "string" ? data.claims.sub : null;
+  if (!userId) redirect("/login");
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, org_id, role, full_name, can_take_payments")
-    .eq("id", data.user.id)
+    .eq("id", userId)
     .single<Profile>();
   if (!profile) redirect("/login?error=profile");
   return { supabase, profile };

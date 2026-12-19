@@ -47,8 +47,16 @@ const TEACHER_LINKS: { href: string; label: string; short: string; icon: IconNam
 export function AppNav({ role, name, signOutAction }: { role: "owner" | "teacher"; name: string; signOutAction: () => Promise<void> }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [pending, setPending] = useState<{ from: string; to: string } | null>(null);
 
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  const activePending = pending && pending.from === pathname && pending.to !== pathname ? pending.to : null;
+  const activePath = activePending ?? pathname;
+  const isNavigating = activePending !== null;
+  const isActive = (href: string) => (href === "/" ? activePath === "/" : activePath === href || activePath.startsWith(`${href}/`));
+  const startNav = (href: string) => {
+    setMoreOpen(false);
+    if (href !== pathname) setPending({ from: pathname, to: href });
+  };
   const desktopLinks = role === "owner" ? OWNER_LINKS : TEACHER_LINKS;
   const mobilePrimary = role === "owner" ? [OWNER_LINKS[0], OWNER_LINKS[1], OWNER_LINKS[2], OWNER_LINKS[6]] : TEACHER_LINKS;
   const mobileSecondary = role === "owner" ? [OWNER_LINKS[3], OWNER_LINKS[4], OWNER_LINKS[5]] : [];
@@ -57,6 +65,11 @@ export function AppNav({ role, name, signOutAction }: { role: "owner" | "teacher
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl print:hidden">
+        {isNavigating && (
+          <div className="h-0.5 w-full overflow-hidden bg-indigo-100">
+            <div className="h-full w-1/2 animate-[nav-slide_0.9s_ease-in-out_infinite] rounded-full bg-indigo-600" />
+          </div>
+        )}
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-2.5 md:hidden">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold text-white shadow-sm shadow-indigo-600/25">B</span>
@@ -78,6 +91,7 @@ export function AppNav({ role, name, signOutAction }: { role: "owner" | "teacher
               <Link
                 key={l.href}
                 href={l.href}
+                onClick={() => startNav(l.href)}
                 className={`rounded-xl px-3 py-2 font-medium transition whitespace-nowrap ${
                   active ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
@@ -104,7 +118,7 @@ export function AppNav({ role, name, signOutAction }: { role: "owner" | "teacher
                 <Link
                   key={l.href}
                   href={l.href}
-                  onClick={() => setMoreOpen(false)}
+                  onClick={() => startNav(l.href)}
                   className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium transition ${
                     active ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-50"
                   }`}
@@ -129,7 +143,7 @@ export function AppNav({ role, name, signOutAction }: { role: "owner" | "teacher
               <Link
                 key={l.href}
                 href={l.href}
-                onClick={() => setMoreOpen(false)}
+                onClick={() => startNav(l.href)}
                 className={`flex min-h-[58px] flex-col items-center justify-center gap-1 text-[11px] font-medium transition ${
                   active ? "text-indigo-600" : "text-slate-500 active:text-slate-900"
                 }`}
@@ -160,3 +174,4 @@ export function AppNav({ role, name, signOutAction }: { role: "owner" | "teacher
     </>
   );
 }
+
