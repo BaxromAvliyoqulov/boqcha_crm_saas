@@ -1,0 +1,61 @@
+import Link from "next/link";
+import { randomUUID } from "node:crypto";
+import { notFound } from "next/navigation";
+import { ActionForm } from "@/components/action-form";
+import { CreateModal } from "@/components/create-modal";
+import { PasswordInput } from "@/components/password-input";
+import { requirePlatformAdmin, listPlans, subscriptionState, type Organization, type Owner, type Subscription } from "@/lib/saas";
+import { date, money, today } from "@/lib/format";
+import { addOwner, renewSubscription, resetOwnerPassword, saveOrganization, suspendSubscription } from "../actions";
+import { OwnerFields, SubscriptionForm } from "../forms";
+import { StatusBadge } from "../status-badge";
+
+type Event = { id: number; previous: Subscription | null; current: Subscription; created_at: string };
+
+export default async function OrganizationPage({ params }: PageProps<"/super-admin/[id]">) {
+  const { id } = await params;
+  const { supabase } = await requirePlatformAdmin();
+  const [orgRes, ownerRes, subRes, plans, eventRes] = await Promise.all([
+    supabase.from("organizations").select("id,name,contact_phone,created_at").eq("id", id).maybeSingle<Organization>(),
+    supabase.from("profiles").select("id,org_id,full_name,login,access_enabled").eq("org_id", id).eq("role", "owner").returns<Owner[]>(),
+    supabase.from("saas_subscriptions").select("org_id,plan_id,status,starts_on,ends_on,price,suspended").eq("org_id", id).maybeSingle<Subscription>(),
+    listPlans(supabase),
+    supabase.from("saas_subscription_events").select("id,previous,current,created_at").eq("org_id", id).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(30).returns<Event[]>(),
+  ]);
+  if (orgRes.error || ownerRes.error || subRes.error || eventRes.error) throw new Error("Bog'cha ma'lumotlarini yuklab bo'lmadi");
+  const org = orgRes.data, subscription = subRes.data;
+  if (!org || !subscription) notFound();
+  const owners = ownerRes.data ?? [], events = eventRes.data ?? [];
+  const plan = plans.find((p) => p.id === subscription.plan_id);
+  const activePlans = plans.filter((p) => p.active);
+  const nameForPlan = (planId: string | null) => plans.find((p) => p.id === planId)?.name ?? "Muddatsiz";
+  return <>
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><Link href="/super-admin" className="text-sm font-semibold text-indigo-600">← Bog&apos;chalar</Link><h1 className="mt-2">{org.name}</h1><p className="mt-1 text-sm text-slate-500">Ro&apos;yxatdan o&apos;tgan {date(org.created_at)}</p></div><StatusBadge status={subscriptionState(subscription)} /></header>
+    <div className="grid gap-4 xl:grid-cols-3">
+      <section className="card grid gap-4 p-5 xl:col-span-2"><header className="flex flex-wrap items-start justify-between gap-2"><div><h2>Obuna va tarif</h2><p className="mt-1 text-sm text-slate-500">{plan?.name ?? "Mavjud muddatsiz obuna"}</p></div>
+        {activePlans.length > 0 && <CreateModal triggerLabel="Tarif / obunani sozlash" title="Obunani tahrirlash" buttonClass="btn-light"><SubscriptionForm org={id} subscription={subscription} plans={activePlans} day={today()} /></CreateModal>}</header>
+        <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Narx</p><p className="mt-1 font-bold">{money(subscription.price)}</p></div>
+          <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Boshlanish</p><p className="mt-1 font-bold">{date(subscription.starts_on)}</p></div>
+          <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Tugash</p><p className="mt-1 font-bold">{subscription.ends_on ? date(subscription.ends_on) : "Muddatsiz"}</p></div></div>
+        <div className="flex flex-wrap gap-2">{plan?.active && <ActionForm action={renewSubscription.bind(null, id, randomUUID())} submit={plan.duration_days + " kunga uzaytirish"} confirm="Obuna amaldagi tarif muddatiga uzaytirilsinmi?" className="inline" buttonClass="btn" />}
+        <ActionForm action={suspendSubscription.bind(null, id, !subscription.suspended)} submit={subscription.suspended ? "Kirishni qayta yoqish" : "Kirishni to'xtatish"} confirm={subscription.suspended ? "Kirish qayta yoqilsinmi?" : "Bog'chaning barcha xodimlari va egasi tizimdan foydalanishi vaqtincha to'xtatiladi. Ma'lumotlar saqlanadi."} className="inline" buttonClass={subscription.suspended ? "btn-light" : "btn-danger"} /></div>
+      </section>
+      <section className="card grid gap-4 p-5">
+        <h2>Bog&apos;cha ma&apos;lumotlari</h2>
+        <ActionForm action={saveOrganization.bind(null, id)} submit="Saqlash" className="grid gap-3">
+          <label className="label">Nomi<input className="input" name="name" defaultValue={org.name} required maxLength={120} /></label>
+          <label className="label">Telefon<input className="input" name="phone" type="tel" defaultValue={org.contact_phone} maxLength={40} /></label>
+        </ActionForm>
+      </section>
+      <section className="card grid gap-4 p-5 xl:col-span-3">
+        <header className="flex flex-wrap items-center justify-between gap-2"><h2>Egasi va kirish hisobi</h2>
+          {!owners.length && <CreateModal triggerLabel="+ Egasi uchun login" title="Egasi hisobini yaratish"><ActionForm action={addOwner.bind(null, id)} submit="Hisob yaratish" closeOnSuccess className="grid gap-3"><OwnerFields /></ActionForm></CreateModal>}</header>
+        {owners.length ? owners.map((owner) => <div key={owner.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"><div><p className="font-semibold">{owner.full_name}</p><p className="text-sm text-slate-500">@{owner.login} · {owner.access_enabled ? "Faol hisob" : "Bloklangan hisob"}</p></div>
+          <CreateModal triggerLabel="Parolni yangilash" title={owner.full_name + " — yangi parol"} buttonClass="btn-light"><ActionForm action={resetOwnerPassword.bind(null, id, owner.id)} submit="Parolni yangilash" className="grid gap-3" closeOnSuccess><label className="label">Yangi parol<PasswordInput name="password" minLength={8} maxLength={128} autoComplete="new-password" required /></label></ActionForm></CreateModal></div>) : <p className="text-sm text-slate-500">Hali egasi uchun login yaratilmagan.</p>}
+      </section>
+    </div>
+    <section className="card grid gap-3 p-5"><h2>Obuna tarixi</h2>{events.length ? <div className="overflow-x-auto"><table className="table min-w-[560px]"><thead><tr><th>Sana</th><th>Tarif</th><th>Obuna turi</th><th>Obuna muddati</th><th>Narx</th></tr></thead><tbody>
+      {events.map(({ id: eventId, current, created_at }) => <tr key={eventId}><td>{date(created_at)}</td><td>{nameForPlan(current.plan_id)}</td><td>{current.suspended ? "To'xtatilgan" : current.status === "trial" ? "Sinov" : "Faol"}</td><td>{date(current.starts_on)} — {current.ends_on ? date(current.ends_on) : "Muddatsiz"}</td><td>{money(current.price)}</td></tr>)}
+    </tbody></table></div> : <p className="text-sm text-slate-500">Obuna tarixida o&apos;zgarishlar yo&apos;q.</p>}</section>
+  </>;
+}

@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 const STUB = `
 create role anon; create role authenticated; create role service_role bypassrls;
 create schema auth; create schema storage;
-create table auth.users (id uuid primary key);
+create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable
   as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
 grant usage on schema auth, storage to authenticated;
@@ -55,6 +55,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/20261220000000_expense_management.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261221000000_staff_management.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261222000000_access_roles.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261223000000_saas_admin.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -464,5 +465,77 @@ describe("SaaS maxsus rollari", () => {
     expect(await as(USER, "delete from expenses returning id")).toEqual([]);
     expect(await as(USER, "select id from employees")).toEqual([]);
     expect((await as(OWNER, "select my_access() as access"))[0].access).toMatchObject({ role_name: "Egasi", group_scope: "all" });
+  });
+});
+
+describe("SaaS platform administration", () => {
+  const PLATFORM = id(120), NEW_OWNER = id(121), ANOTHER = id(122);
+  let plan: string, organization: string;
+
+  it("mavjud bog'chalarning obunasi muddatsiz va faol saqlanadi", async () => {
+    expect(await as(OWNER, "select saas_account_status() as state")).toEqual([{ state: "tenant" }]);
+    expect(await admin(`select status,ends_on from saas_subscriptions where org_id='${ORG}'`)).toEqual([{ status: "active", ends_on: null }]);
+    expect(await as(OWNER, "select id from saas_plans")).toEqual([]);
+    expect(await as(OWNER, "select org_id from saas_subscriptions")).toEqual([]);
+  });
+
+  it("platform admin mustaqil hisob, egasi o'zini super admin qila olmaydi", async () => {
+    await db.exec(`insert into auth.users(id,email) values ('${PLATFORM}','platform@users.boqcha.app'),('${NEW_OWNER}','newowner@users.boqcha.app'),('${ANOTHER}','another@users.boqcha.app');
+      insert into saas_admins(id,full_name,login) values ('${PLATFORM}','Super Admin','platform')`);
+    expect(await as(PLATFORM, "select saas_account_status() as state")).toEqual([{ state: "platform" }]);
+    expect(await as(PLATFORM, "select id from children")).toEqual([]);
+    expect(await as(OWNER, "select id from saas_admins")).toEqual([]);
+    await expect(as(OWNER, `insert into saas_admins(id,full_name,login) values ('${OWNER}','Owner','owner')`)).rejects.toThrow(/permission denied/);
+    await expect(as(OWNER, "insert into saas_plans(name,price,duration_days) values ('Unauthorized',100,30)")).rejects.toThrow(/row-level security/);
+    await expect(as(OWNER, `select saas_suspend_subscription('${ORG}',true)`)).rejects.toThrow(/not allowed/);
+    expect((await as(PLATFORM, "select id from organizations")).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("super admin tarif, bog'cha, egasi va obunani yaratadi", async () => {
+    plan = (await as<{ id: string }>(PLATFORM, "insert into saas_plans(name,price,duration_days) values ('QA Pro',250000,30) returning id"))[0].id;
+    organization = (await as<{ org: string }>(PLATFORM, `select saas_create_organization('QA bogcha','+998900000000','${NEW_OWNER}','Yangi egasi','newowner','${plan}','active',public.local_today()) as org`))[0].org;
+    expect(await as(NEW_OWNER, "select saas_account_status() as state")).toEqual([{ state: "tenant" }]);
+    expect(await as(NEW_OWNER, "select id from organizations")).toEqual([{ id: organization }]);
+    expect(await as(NEW_OWNER, "select id from access_roles")).toHaveLength(5);
+    expect(await as(OWNER, `select id from organizations where id='${organization}'`)).toEqual([]);
+    expect(await as(PLATFORM, `select price::int,duration_days from saas_plans where id='${plan}'`)).toEqual([{ price: 250000, duration_days: 30 }]);
+    await expect(as(PLATFORM, `select saas_add_owner('${organization}','${ANOTHER}','Another','another')`)).rejects.toThrow(/owner already exists/);
+    await expect(as(OWNER, `select saas_add_owner('${organization}','${ANOTHER}','Another','another')`)).rejects.toThrow(/not allowed/);
+  });
+
+  it("muddat tugashi mavjud sessiyaga ta'sir qiladi va uzaytirish takrorlanmaydi", async () => {
+    await as(PLATFORM, `select saas_set_subscription('${organization}','${plan}','active',public.local_today()-30,public.local_today()-1)`);
+    expect(await as(NEW_OWNER, "select saas_account_status() as state")).toEqual([{ state: "expired" }]);
+    expect(await as(NEW_OWNER, "select id from organizations")).toEqual([]);
+    expect(await as(NEW_OWNER, "select my_access() as access")).toEqual([{ access: null }]);
+    await expect(as(NEW_OWNER, `insert into groups(org_id,name) values ('${organization}','Blocked')`)).rejects.toThrow(/row-level security/);
+    const request = id(125);
+    await as(PLATFORM, `select saas_renew_subscription('${organization}','${request}')`);
+    expect(await as(NEW_OWNER, "select saas_account_status() as state")).toEqual([{ state: "tenant" }]);
+    const renewal = await as(PLATFORM, `select (ends_on-public.local_today())::int as remaining from saas_subscriptions where org_id='${organization}'`);
+    expect(renewal).toEqual([{ remaining: 29 }]);
+    await as(PLATFORM, `select saas_renew_subscription('${organization}','${request}')`);
+    expect(await as(PLATFORM, `select (ends_on-public.local_today())::int as remaining from saas_subscriptions where org_id='${organization}'`)).toEqual(renewal);
+  });
+
+  it("to'xtatilgan tenant egasi va xodimining RLS huquqi yopiladi, qayta kirish tiklanadi", async () => {
+    await as(PLATFORM, `select saas_suspend_subscription('${ORG}',true)`);
+    expect(await as(OWNER, "select saas_account_status() as state")).toEqual([{ state: "suspended" }]);
+    expect(await as(id(91), "select saas_account_status() as state")).toEqual([{ state: "suspended" }]);
+    expect(await as(OWNER, "select id from children")).toEqual([]);
+    expect(await as(id(91), "select id from expenses")).toEqual([]);
+    expect(await as(OWNER, "select id from expenses")).toEqual([]);
+    await expect(as(OWNER, "select ensure_expense_dues()")).rejects.toThrow(/not allowed/);
+    await as(PLATFORM, `select saas_suspend_subscription('${ORG}',false)`);
+    expect(await as(OWNER, "select saas_account_status() as state")).toEqual([{ state: "tenant" }]);
+    expect((await as(OWNER, "select id from children")).length).toBeGreaterThan(0);
+    expect((await as(PLATFORM, `select id from saas_subscription_events where org_id='${ORG}'`)).length).toBe(2);
+  });
+
+  it("tarif narxi yangilansa mavjud obuna narxi saqlanadi, arxivdagi tarif uzaytirilmaydi", async () => {
+    await as(PLATFORM, `update saas_plans set price=300000,active=false where id='${plan}'`);
+    expect(await as(PLATFORM, `select price::int from saas_subscriptions where org_id='${organization}'`)).toEqual([{ price: 250000 }]);
+    await expect(as(PLATFORM, `select saas_renew_subscription('${organization}','${id(126)}')`)).rejects.toThrow(/plan unavailable/);
+    expect(await as(NEW_OWNER, "select saas_account_status() as state")).toEqual([{ state: "tenant" }]);
   });
 });

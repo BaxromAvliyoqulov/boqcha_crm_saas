@@ -68,6 +68,14 @@ Supabase bepul tarifi uzoq ishlatilmasa to'xtab qoladi va zaxira nusxa cheklanga
 - Rol o'zgarishlari mavjud sessiyadagi server va RLS ruxsatlariga darhol ta'sir qiladi. Egasi boshqaruvi himoyalangan.
 - Mavjud bazada yangi koddan avval `20261222000000_access_roles.sql` migratsiyasini qo'llang.
 
+## SaaS super admin
+
+- Yangi loyiha yoki mavjud production bazasiga `20261223000000_saas_admin.sql` migratsiyasini oldingi migratsiyalardan keyin qo'llang. Mavjud bog'chalar muddatsiz faol obuna bilan saqlanadi.
+- Platforma administratorini alohida Auth hisobida `npm run create-super-admin` orqali yarating. Login va parolni terminalda kiriting. Mavjud bog'cha egasi platforma adminiga aylantirilmaydi.
+- Platforma hisobi bilan /super-admin-login orqali tizimga kiring. Bog'cha loginlaridan alohida hisob ishlatiladi. `/super-admin` sahifasida yangi tarif, bog'cha, egasi va obuna yaratiladi. Obuna muddati, narxi, uzaytirish, to'xtatish va egasi parolini yangilash shu yerda boshqariladi.
+- Tarif narxi va obuna muddati boshqaruv panelida belgilanadi. Obuna tugash kuni ham faol; keyingi kundan kirish bloklanadi. Oldindan hisoblangan davrlar saqlanadi. Tarif arxivlanganda avvalgi obunalar amal qiladi; yangi obunaga yoki uzaytirishga arxiv tarif tanlanmaydi.
+- Tariflar va subscription yozuvlari platforma administratoriga tegishli. Bog'cha egasi va xodimlari obuna holatidan kelib chiqib RLS darajasida cheklanadi. Administrator obuna davrini kelishilgan to'lov asosida qo'lda uzaytiradi.
+
 ## Sinov (bog'chada albatta)
 - [ ] Haqiqiy telefonda va yorug'likda 5-10 bola bilan yuz tanishni tekshirish
 - [ ] O'xshash bolalar (egizaklar) noto'g'ri tanilmasligini tekshirish

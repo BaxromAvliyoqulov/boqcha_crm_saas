@@ -6,9 +6,11 @@ import { env } from "@/lib/supabase/env";
 // Haqiqiy ruxsat tekshiruvi sahifalarda va bazadagi RLS'da.
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
-  const onLogin = request.nextUrl.pathname === "/login";
+  const platformPath = request.nextUrl.pathname.startsWith("/super-admin");
+  const loginPath = platformPath ? "/super-admin-login" : "/login";
+  const onLogin = request.nextUrl.pathname === "/login" || request.nextUrl.pathname === "/super-admin-login";
   if (!env.url || !env.key) {
-    return onLogin ? response : NextResponse.redirect(new URL("/login", request.url));
+    return onLogin ? response : NextResponse.redirect(new URL(loginPath, request.url));
   }
 
   const supabase = createServerClient(env.url, env.key, {
@@ -22,7 +24,7 @@ export async function proxy(request: NextRequest) {
     },
   });
   const { data } = await supabase.auth.getClaims();
-  if (!data && !onLogin) return NextResponse.redirect(new URL("/login", request.url));
+  if (!data && !onLogin) return NextResponse.redirect(new URL(loginPath, request.url));
   return response;
 }
 

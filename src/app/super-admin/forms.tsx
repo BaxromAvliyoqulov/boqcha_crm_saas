@@ -1,0 +1,75 @@
+"use client";
+
+import { useState } from "react";
+import { ActionForm } from "@/components/action-form";
+import { PasswordInput } from "@/components/password-input";
+import { MoneyInput } from "@/components/money-input";
+import { CustomSelect } from "@/components/custom-select";
+import type { Plan, Subscription } from "@/lib/saas";
+import { money } from "@/lib/format";
+import { createOrganization, savePlan, saveSubscription } from "./actions";
+
+export function OwnerFields() {
+  return <>
+    <label className="label">Egasi ismi va familiyasi<input className="input" name="owner_name" required maxLength={100} placeholder="Ism Familiya" /></label>
+    <label className="label">Login<input className="input" name="owner_login" required minLength={3} maxLength={32} autoComplete="off" autoCapitalize="none" pattern="[a-zA-Z0-9._\-]+" placeholder="bogcha.egasi" /></label>
+    <label className="label">Parol<PasswordInput name="password" minLength={8} maxLength={128} autoComplete="new-password" required /></label>
+  </>;
+}
+
+function PlanOptions({ plans, selected, change }: { plans: Plan[]; selected: string; change: (id: string) => void }) {
+  return <div className="label">Tarif
+    <CustomSelect name="plan_id" ariaLabel="Tarif" value={selected} onChange={change} required
+      options={plans.map((p) => ({ value: p.id, label: p.name + " · " + money(p.price) + " / " + p.duration_days + " kun" }))} />
+  </div>;
+}
+
+function endDate(start: string, days: number) {
+  const date = new Date(start + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime())) return "";
+  date.setUTCDate(date.getUTCDate() + days - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+export function NewOrganizationForm({ plans, day }: { plans: Plan[]; day: string }) {
+  const [selected, setSelected] = useState(plans[0]?.id ?? "");
+  const [start, setStart] = useState(day);
+  const plan = plans.find((p) => p.id === selected);
+  const [status, setStatus] = useState(plan?.price === 0 ? "trial" : "active");
+  return <ActionForm action={createOrganization} submit="Bog'chani yaratish" className="grid gap-4">
+    <label className="label">Bog&apos;cha nomi<input className="input" name="name" required maxLength={120} placeholder="Yulduzcha bog'chasi" /></label>
+    <label className="label">Bog&apos;cha aloqa telefoni<input className="input" type="tel" name="phone" maxLength={40} placeholder="+998..." /></label>
+    <div className="border-t border-slate-200 pt-3"><h2>Egasi hisobi</h2></div>
+    <OwnerFields />
+    <div className="border-t border-slate-200 pt-3"><h2>Obuna</h2></div>
+    <PlanOptions plans={plans} selected={selected} change={(id) => { setSelected(id); setStatus(plans.find((p) => p.id === id)?.price === 0 ? "trial" : "active"); }} />
+    <div className="label">Obuna turi<CustomSelect name="status" ariaLabel="Obuna turi" value={status} onChange={setStatus} options={[{ value: "trial", label: "Sinov" }, { value: "active", label: "Faol" }]} /></div>
+    <label className="label">Boshlanish sanasi<input className="input" type="date" name="starts_on" value={start} onChange={(e) => setStart(e.target.value)} required /></label>
+    {plan && <p className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-800">Narxi {money(plan.price)} · Tugash sanasi {endDate(start, plan.duration_days)}</p>}
+  </ActionForm>;
+}
+
+export function PlanForm({ plan }: { plan?: Plan }) {
+  return <ActionForm action={savePlan.bind(null, plan?.id ?? null)} submit={plan ? "Saqlash" : "Tarifni yaratish"} closeOnSuccess className="grid gap-3">
+    <label className="label">Tarif nomi<input className="input" name="name" defaultValue={plan?.name} required maxLength={80} /></label>
+    <div className="grid gap-3 sm:grid-cols-2"><label className="label">Narx (so&apos;m)<MoneyInput name="price" defaultValue={String(plan?.price ?? 0)} required /></label>
+      <label className="label">Muddat (kun)<input className="input" type="number" name="duration_days" min={1} max={3660} defaultValue={plan?.duration_days ?? 30} required /></label></div>
+    <label className="label">Ta&apos;rif<textarea rows={3} className="input" name="description" defaultValue={plan?.description} maxLength={500} /></label>
+  </ActionForm>;
+}
+
+export function SubscriptionForm({ org, subscription, plans, day }: { org: string; subscription: Subscription; plans: Plan[]; day: string }) {
+  const current = plans.find((p) => p.id === subscription.plan_id);
+  const [selected, setSelected] = useState(current?.id ?? plans[0]?.id ?? "");
+  const [start, setStart] = useState(subscription.plan_id ? subscription.starts_on : day);
+  const [end, setEnd] = useState(subscription.ends_on ?? endDate(day, plans[0]?.duration_days ?? 1));
+  return <ActionForm action={saveSubscription.bind(null, org)} submit="Obunani saqlash" className="grid gap-3" closeOnSuccess>
+    <PlanOptions plans={plans} selected={selected} change={(id) => { setSelected(id); setEnd(endDate(start, plans.find((p) => p.id === id)?.duration_days ?? 1)); }} />
+    <div className="label">Obuna turi<CustomSelect name="status" ariaLabel="Obuna turi" defaultValue={subscription.status} options={[{ value: "active", label: "Faol" }, { value: "trial", label: "Sinov" }]} /></div>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="label">Boshlanish<input className="input" type="date" name="starts_on" value={start} onChange={(e) => { setStart(e.target.value); setEnd(endDate(e.target.value, plans.find((p) => p.id === selected)?.duration_days ?? 1)); }} required /></label>
+      <label className="label">Tugash<input className="input" type="date" name="ends_on" min={start} value={end} onChange={(e) => setEnd(e.target.value)} required /></label>
+    </div>
+    <p className="text-xs text-slate-500">Tarif narxi obunaga alohida saqlanadi. Tugash kuni xizmatdan foydalanish mumkin.</p>
+  </ActionForm>;
+}

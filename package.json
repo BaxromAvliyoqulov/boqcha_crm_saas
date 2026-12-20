@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "create-owner": "node --env-file=.env.local scripts/create-owner.mjs"
+    "create-owner": "node --env-file=.env.local scripts/create-owner.mjs",
+    "create-super-admin": "node --experimental-websocket --env-file=.env.local scripts/create-super-admin.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.10.3",

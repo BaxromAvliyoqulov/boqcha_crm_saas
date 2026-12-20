@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "./supabase/server";
+import { accountStatus } from "./saas";
 import { ALL_PERMISSIONS, firstAllowedPath, hasPermission, type AccessContext, type Permission } from "./permissions";
 
 export type Profile = {
@@ -19,7 +20,12 @@ export const getSession = cache(async () => {
   if (!userId) redirect("/login");
   const { data: profile } = await supabase.from("profiles")
     .select("id, org_id, role, full_name, can_take_payments").eq("id", userId).single<Profile>();
-  if (!profile) redirect("/login?error=access");
+  if (!profile) {
+    const status = await accountStatus(supabase);
+    if (status === "platform") redirect("/super-admin");
+    if (status === "expired" || status === "suspended" || status === "pending") redirect("/subscription-status");
+    redirect("/login?error=access");
+  }
   const access: AccessContext = profile.role === "owner"
     ? { role_name: "Egasi", permissions: ALL_PERMISSIONS, group_scope: "all" }
     : await (async () => {
