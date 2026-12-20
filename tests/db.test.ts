@@ -51,6 +51,8 @@ beforeAll(async () => {
       ('${KID1}', '${ORG}', '${G1}', 'Ali', 'V', 500),
       ('${KID2}', '${ORG}', '${G2}', 'Vali', 'A', 700);
   `);
+  await db.exec(`insert into expenses(org_id,amount,category) values ('${ORG}',123,'Avvalgi toifa')`);
+  await db.exec(readFileSync("supabase/migrations/20261220000000_expense_management.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -164,5 +166,142 @@ describe("himoyalangan ustunlar va o'chirish", () => {
     await db.exec(`insert into charges (child_id, period, amount) values ('${KID2}', '1970-01-01', 250000)`);
     const rows = await as(OWNER, `select debt from child_balances where child_id='${KID2}'`);
     expect(rows).toEqual([{ debt: 250000 }]);
+  });
+});
+
+describe("SaaS xarajatlar va maosh", () => {
+  const E1 = id(100);
+  const E2 = id(101);
+  const R1 = id(102);
+  const CUSTOM = id(103);
+  const OTHER = id(104);
+  const NEW_TEACHER = id(105);
+  let salaryDue: string;
+  let salaryDue2: string;
+  let recurringDue: string;
+  let category: string;
+
+  beforeAll(async () => {
+    const categories = await as<{ id: string }>(OWNER, "select id from expense_categories where name='Kommunal'");
+    category = categories[0].id;
+    await db.exec(`
+      insert into employees(id,org_id,full_name,position,monthly_salary,pay_day,starts_month)
+      values ('${E1}','${ORG}','Xodim A','Oshpaz',3000000,31,current_period()),
+             ('${E2}','${ORG}','Xodim B','Farrosh',2000000,10,current_period()),
+             ('${OTHER}','${ORG2}','Boshqa xodim','Oshpaz',1000000,1,current_period());
+      insert into recurring_expenses(id,org_id,category_id,name,monthly_amount,due_day,starts_month)
+      values ('${R1}','${ORG}','${category}','Elektr',120000,31,current_period());
+    `);
+    await as(OWNER, "select ensure_expense_dues()");
+    const dues = await as<{ id: string; employee_id: string | null; recurring_id: string | null }>(OWNER, "select id,employee_id,recurring_id from expense_dues");
+    salaryDue = dues.find((d) => d.employee_id === E1)!.id;
+    salaryDue2 = dues.find((d) => d.employee_id === E2)!.id;
+    recurringDue = dues.find((d) => d.recurring_id === R1)!.id;
+  });
+
+  const balanceFor = async (due: string) =>
+    (await as(OWNER, `select expected::int,paid::int,remaining::int from expense_due_balances where id='${due}'`))[0];
+  const pay = (uid: string, ids: string[], amount: number | null, request: number) =>
+    as(uid, `select pay_expense_dues(array[${ids.map((v) => `'${v}'`).join(",")}]::uuid[], ${amount ?? "null"}, local_today(), 'test', '${id(request)}')`);
+
+  it("har tenantga toifalar beriladi va o'zi boshqaradi", async () => {
+    expect(await as(OWNER, "select count(*)::int as count from expense_categories where org_id <> '" + ORG + "'")).toEqual([{ count: 0 }]);
+    expect(await as(OWNER2, "select count(*)::int as count from expense_categories")).toEqual([{ count: 9 }]);
+    await as(OWNER, `insert into expense_categories(org_id,name) values ('${ORG}','Dori-darmon')`);
+    expect(await as(OWNER2, "select id from expense_categories where name='Dori-darmon'")).toEqual([]);
+    expect(await as(OWNER, "select id from expense_categories where name='Avvalgi toifa'")).toHaveLength(1);
+    expect(await as(OWNER, "select category_id from expenses where category='Avvalgi toifa'")).toEqual(
+      await as(OWNER, "select id as category_id from expense_categories where name='Avvalgi toifa'"));
+    await expect(as(OWNER, `insert into expense_categories(org_id,name) values ('${ORG2}','Noqonuniy')`)).rejects.toThrow(/row-level security/);
+    await expect(as(OWNER, `insert into expense_categories(org_id,name) values ('${ORG}','dori-DARMON')`)).rejects.toThrow(/duplicate/);
+  });
+
+  it("keyin ochilgan bog'chada ham boshlang'ich toifalar bo'ladi", async () => {
+    await db.exec(`insert into organizations(id,name) values ('${CUSTOM}','Yangi bogcha')`);
+    expect(await admin(`select count(*)::int as count from expense_categories where org_id='${CUSTOM}'`)).toEqual([{ count: 9 }]);
+    expect(await admin(`select count(*)::int as count from expense_categories where org_id='${CUSTOM}' and kind='salary'`)).toEqual([{ count: 1 }]);
+  });
+
+  it("bolalar tarbiyachisi avtomatik xodim bo'ladi, kirish hisobi o'chsa tarix saqlanadi", async () => {
+    await db.exec(`insert into auth.users values ('${NEW_TEACHER}');
+      insert into profiles(id,org_id,role,full_name,login) values ('${NEW_TEACHER}','${ORG}','teacher','Yangi opa','new-teacher')`);
+    const rows = await as<{ id: string }>(OWNER, `select id from employees where profile_id='${NEW_TEACHER}'`);
+    expect(rows).toHaveLength(1);
+    await as(OWNER, `update employees set monthly_salary=1800000 where id='${rows[0].id}'`);
+    await as(OWNER, "select ensure_expense_dues()");
+    await db.exec(`delete from auth.users where id='${NEW_TEACHER}'`);
+    expect(await as(OWNER, `select active,profile_id from employees where id='${rows[0].id}'`)).toEqual([{ active: false, profile_id: null }]);
+    expect(await as(OWNER, `select expected::int from expense_dues where employee_id='${rows[0].id}'`)).toEqual([{ expected: 1800000 }]);
+  });
+
+  it("xodim va doimiy to'lov boshqa tenantga o'tmaydi", async () => {
+    expect(await as(OWNER, `select id from employees where id='${OTHER}'`)).toEqual([]);
+    expect(await as(OWNER2, `select id from expense_dues where id='${salaryDue}'`)).toEqual([]);
+    await expect(pay(OWNER2, [salaryDue], null, 110)).rejects.toThrow(/not allowed/);
+    await expect(as(OWNER2, `insert into recurring_expenses(org_id,category_id,name,monthly_amount,due_day) values ('${ORG2}','${category}','X',1,1)`)).rejects.toThrow(/category unavailable/);
+    await expect(as(OWNER, `insert into expenses(org_id,category,category_id,due_id,amount) values ('${ORG}','Test','${category}','${salaryDue}',10)`)).rejects.toThrow(/permission denied/);
+  });
+
+  it("qo'lda xarajat qayta yuborilsa bir marta yoziladi", async () => {
+    const request = id(120);
+    const add = (uid: string) => as(uid, `select add_manual_expense('${category}',5000,local_today(),'Test', '${request}')`);
+    await add(OWNER);
+    await add(OWNER);
+    await expect(add(OWNER2)).rejects.toThrow(/category unavailable/);
+    expect(await as(OWNER, `select count(*)::int as count, sum(amount)::int as total from expenses where request_id='${request}'`)).toEqual([{ count: 1, total: 5000 }]);
+  });
+
+
+  it("oylik majburiyatlar qayta yuklashda takrorlanmaydi va oy oxiri moslanadi", async () => {
+    await as(OWNER, "select ensure_expense_dues()");
+    await as(OWNER, "select ensure_expense_dues()");
+    expect(await as(OWNER, `select count(*)::int as count from expense_dues where employee_id='${E1}'`)).toEqual([{ count: 1 }]);
+    expect(await as(OWNER, `select (due_on = (period + interval '1 month - 1 day')::date) as valid from expense_dues where id='${recurringDue}'`)).toEqual([{ valid: true }]);
+    expect(await balanceFor(salaryDue)).toEqual({ expected: 3000000, paid: 0, remaining: 3000000 });
+    expect(await as(OWNER, `select id from expenses where due_id='${salaryDue}'`)).toEqual([]);
+  });
+
+  it("avans, qayta urinish, ortiqcha to'lovni bloklash va birgalikda to'lash", async () => {
+    await pay(OWNER, [salaryDue], 1000000, 111);
+    await pay(OWNER, [salaryDue], 1000000, 111);
+    expect(await balanceFor(salaryDue)).toEqual({ expected: 3000000, paid: 1000000, remaining: 2000000 });
+    await expect(pay(OWNER, [salaryDue], 2000001, 112)).rejects.toThrow(/exceeds remaining/);
+    await expect(pay(OWNER, [salaryDue, id(999)], null, 113)).rejects.toThrow(/not allowed/);
+    expect(await balanceFor(salaryDue)).toEqual({ expected: 3000000, paid: 1000000, remaining: 2000000 });
+    await pay(OWNER, [salaryDue, salaryDue2], null, 114);
+    await pay(OWNER, [salaryDue, salaryDue2], null, 114);
+    expect(await balanceFor(salaryDue)).toEqual({ expected: 3000000, paid: 3000000, remaining: 0 });
+    expect(await balanceFor(salaryDue2)).toEqual({ expected: 2000000, paid: 2000000, remaining: 0 });
+    expect(await as(OWNER, `select sum(amount)::int as total from expenses where due_id in ('${salaryDue}','${salaryDue2}')`)).toEqual([{ total: 5000000 }]);
+  });
+
+  it("to'langan maoshni saqlaydi va xarajat bekor qilinsa qoldiq tiklanadi", async () => {
+    await expect(as(OWNER, `update expenses set amount=1 where due_id='${salaryDue}'`)).rejects.toThrow(/linked expense/);
+    await as(OWNER, `update employees set monthly_salary=3500000 where id='${E1}'`);
+    expect(await balanceFor(salaryDue)).toEqual({ expected: 3000000, paid: 3000000, remaining: 0 });
+    await as(OWNER, `delete from expenses where due_id='${salaryDue}' and request_id='${id(111)}'`);
+    expect(await balanceFor(salaryDue)).toEqual({ expected: 3000000, paid: 2000000, remaining: 1000000 });
+  });
+
+  it("doimiy to'lov miqdorini joriy oy uchun sozlash, to'lash va tarix", async () => {
+    await as(OWNER, `select adjust_expense_due('${recurringDue}',150000)`);
+    await pay(OWNER, [recurringDue], 100000, 115);
+    await expect(as(OWNER, `select adjust_expense_due('${recurringDue}',90000)`)).rejects.toThrow(/amount below paid/);
+    await pay(OWNER, [recurringDue], null, 116);
+    expect(await balanceFor(recurringDue)).toEqual({ expected: 150000, paid: 150000, remaining: 0 });
+    await as(OWNER, `update recurring_expenses set monthly_amount=175000, active=false where id='${R1}'`);
+    expect(await balanceFor(recurringDue)).toEqual({ expected: 150000, paid: 150000, remaining: 0 });
+    await as(OWNER, `update expense_categories set active=false where id='${category}'`);
+    expect(await as(OWNER, `select category from expenses where due_id='${recurringDue}' limit 1`)).toEqual([{ category: "Kommunal" }]);
+  });
+
+  it("maxfiy maosh jadvallari tarbiyachi uchun o'qilmaydi", async () => {
+    const teacher = id(106);
+    await db.exec(`insert into auth.users values ('${teacher}'); insert into profiles(id,org_id,role,full_name,login) values ('${teacher}','${ORG}','teacher','T','finance-teacher')`);
+    for (const table of ["employees", "expense_categories", "expense_dues", "expense_due_balances", "recurring_expenses", "expenses"]) {
+      expect(await as(teacher, "select * from " + table)).toEqual([]);
+    }
+    await expect(as(teacher, "select ensure_expense_dues()")).rejects.toThrow(/not allowed/);
+    await expect(pay(teacher, [salaryDue], null, 117)).rejects.toThrow(/not allowed/);
   });
 });

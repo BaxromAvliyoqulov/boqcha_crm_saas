@@ -47,7 +47,7 @@ const OWNER_LINKS: { href: string; label: string; short: string; icon: IconName 
   { href: "/attendance", label: "Davomat", short: "Davomat", icon: "scan" },
   { href: "/children", label: "Bolalar", short: "Bolalar", icon: "kids" },
   { href: "/groups", label: "Guruhlar", short: "Guruhlar", icon: "groups" },
-  { href: "/staff", label: "Tarbiyachilar", short: "Xodimlar", icon: "staff" },
+  { href: "/staff", label: "Xodimlar", short: "Xodimlar", icon: "staff" },
   { href: "/expenses", label: "Xarajatlar", short: "Xarajat", icon: "expenses" },
   { href: "/reports", label: "Hisobotlar", short: "Hisobot", icon: "reports" },
 ];

@@ -1,8 +1,9 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useContext, useEffect, useRef, useState } from "react";
 import type { ActionState } from "@/lib/action";
 import { useToast } from "./toast";
+import { ModalCloseContext } from "./create-modal";
 
 function Spinner() {
   return (
@@ -21,6 +22,7 @@ export function ActionForm({
   confirm,
   buttonClass = "btn",
   reset,
+  closeOnSuccess,
 }: {
   action: (state: ActionState, data: FormData) => Promise<ActionState>;
   submit: string;
@@ -30,18 +32,23 @@ export function ActionForm({
   buttonClass?: string;
   /** Muvaffaqiyatdan keyin formani tozalash. */
   reset?: boolean;
+  closeOnSuccess?: boolean;
 }) {
   const [state, run, pending] = useActionState(action, null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const pendingData = useRef<FormData | null>(null);
   const ref = useRef<HTMLFormElement>(null);
   const { toast } = useToast();
+  const closeModal = useContext(ModalCloseContext);
 
   useEffect(() => {
     if (reset && state?.ok) ref.current?.reset();
-    if (state?.ok) toast(state.ok, "success");
+    if (state?.ok) {
+      toast(state.ok, "success");
+      if (closeOnSuccess) closeModal?.();
+    }
     if (state?.error) toast(state.error, "error");
-  }, [state, reset, toast]);
+  }, [state, reset, toast, closeOnSuccess, closeModal]);
 
   useEffect(() => {
     if (!confirmOpen) return;

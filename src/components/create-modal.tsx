@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useCallback, useEffect, useState } from "react";
+
+export const ModalCloseContext = createContext<(() => void) | null>(null);
 
 export function CreateModal({
   triggerLabel,
@@ -16,6 +18,7 @@ export function CreateModal({
   buttonClass?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     if (!open) return;
@@ -58,7 +61,7 @@ export function CreateModal({
                 ✕
               </button>
             </div>
-            {children}
+            <ModalCloseContext.Provider value={close}>{children}</ModalCloseContext.Provider>
           </div>
         </div>
       )}

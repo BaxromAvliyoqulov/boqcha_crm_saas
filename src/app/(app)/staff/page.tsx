@@ -1,3 +1,8 @@
+import Link from "next/link";
+import { money } from "@/lib/format";
+import { listEmployees } from "@/lib/expense-management";
+import { EmployeeForm } from "../expenses/finance-forms";
+import { toggleEmployee } from "../expenses/actions";
 import { ActionForm } from "@/components/action-form";
 import { CreateModal } from "@/components/create-modal";
 import { NameInput } from "@/components/name-input";
@@ -7,9 +12,10 @@ import { createTeacher, deleteTeacher, saveTeacher } from "./actions";
 
 export default async function StaffPage() {
   const { supabase } = await requireOwner();
-  const [teachersRes, linksRes] = await Promise.all([
+  const [teachersRes, linksRes, employees] = await Promise.all([
     supabase.from("profiles").select("id, full_name, login, can_take_payments").eq("role", "teacher").order("full_name"),
     supabase.from("group_staff").select("group_id, profile_id"),
+    listEmployees(supabase),
   ]);
 
   const teachers = teachersRes.data ?? [];
@@ -21,12 +27,16 @@ export default async function StaffPage() {
     <div className="grid gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 pb-4">
         <div>
-          <h1>Tarbiyachilar</h1>
+          <h1>Xodimlar</h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            Xodimlar hisobi, parollar va to&apos;lov qabul qilish huquqlari
+            Xodimlar, oylik maosh va tizimga kirish huquqlari
           </p>
         </div>
-        <CreateModal
+        <div className="flex flex-wrap gap-2">
+          <CreateModal triggerLabel="+ Yangi xodim" title="Yangi xodim" subtitle="Kirish hisobi talab qilinmaydigan xodim">
+            <EmployeeForm />
+          </CreateModal>
+          <CreateModal
           triggerLabel="+ Yangi tarbiyachi"
           title="Yangi tarbiyachi qo'shish"
           subtitle="Tarbiyachi faqat o'ziga biriktirilgan guruhlarni ko'radi"
@@ -41,7 +51,48 @@ export default async function StaffPage() {
             </label>
           </ActionForm>
         </CreateModal>
+        </div>
       </header>
+
+      <section className="card grid gap-4 p-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2>Xodimlar va maosh sozlamalari</h2>
+            <p className="mt-1 text-sm text-slate-500">Tarbiyachi, oshpaz, farrosh va boshqa xodimlarning oyligi.</p>
+          </div>
+          <Link href="/expenses?tab=salary" className="btn-light text-xs">Maosh hisob-kitobi →</Link>
+        </header>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3">
+            <p className="text-xs font-semibold text-indigo-700">Faol xodimlar</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-indigo-900">{employees.filter((e) => e.active).length} ta</p>
+          </div>
+          <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
+            <p className="text-xs font-semibold text-emerald-700">Jami kelishilgan oylik</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-emerald-900">{money(employees.filter((e) => e.active).reduce((sum, e) => sum + e.monthly_salary, 0))}</p>
+          </div>
+        </div>
+        {employees.length ? <div className="overflow-x-auto"><table className="table min-w-[580px]">
+          <thead><tr><th>Xodim</th><th>Lavozim</th><th>Oylik maosh</th><th>To&apos;lov kuni</th><th>Holat</th><th>Amal</th></tr></thead>
+          <tbody>{employees.map((e) => <tr key={e.id}>
+            <td><b className="text-slate-900">{e.full_name}</b>{e.profile_id && <p className="text-xs text-slate-500">Kirish hisobi bor</p>}</td>
+            <td className="text-slate-600">{e.position}</td>
+            <td className="font-semibold whitespace-nowrap tabular-nums">{e.monthly_salary ? money(e.monthly_salary) : "Belgilanmagan"}</td>
+            <td className="whitespace-nowrap">{e.pay_day}-kun</td>
+            <td><span className={`rounded-full px-2 py-1 text-xs font-semibold ${e.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{e.active ? "Faol" : "Arxiv"}</span></td>
+            <td><div className="flex flex-wrap gap-1">
+              <CreateModal triggerLabel="Tahrirlash" title={e.full_name} buttonClass="btn-light px-2.5 py-1.5 text-xs"><EmployeeForm employee={e} /></CreateModal>
+              <ActionForm action={toggleEmployee.bind(null, e.id, !e.active)} submit={e.active ? "Arxivlash" : "Faollashtirish"}
+                confirm={e.active ? "Keyingi oylarda maosh hisoblanmasinmi? Hisoblangan maosh va kirish huquqi saqlanadi." : undefined}
+                className="inline" buttonClass="btn-light px-2.5 py-1.5 text-xs" />
+            </div></td>
+          </tr>)}</tbody>
+        </table></div> : <p className="rounded-xl border border-dashed border-slate-200 py-7 text-center text-sm text-slate-500">Hali xodimlar yo&apos;q.</p>}
+      </section>
+
+      <div className="flex items-center justify-between gap-2">
+        <div><h2>Tarbiyachilar va kirish huquqlari</h2><p className="text-xs text-slate-500">Tizimga kiradigan tarbiyachilar, guruhlar va ruxsatlar.</p></div>
+      </div>
 
       {/* test.me-style watermark KPI cards */}
       <section className="grid grid-cols-3 gap-3">

@@ -4,11 +4,13 @@ import { PrintButton } from "@/components/print-button";
 import { requireOwner } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { monthReport } from "@/lib/report";
+import { listExpenseDues } from "@/lib/expense-management";
 
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
   const { supabase } = await requireOwner();
   const r = await monthReport(supabase, (await searchParams).month as string | undefined);
   const net = r.income - r.expense;
+  const financialDues = await listExpenseDues(supabase, r.month);
 
   return (
     <div className="grid gap-5">
@@ -23,7 +25,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
             <button className="btn-light">Ko&apos;rsatish</button>
           </form>
           <PrintButton label="Chop etish" />
-          <a className="btn" href={`/reports/export?month=${r.month}`}>Excel (CSV) yuklab olish</a>
+          <a className="btn" href={`/reports/export?month=${r.month}`}>Excel (.xlsx) yuklab olish</a>
         </div>
       </header>
 
@@ -67,6 +69,20 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
             <p className={`text-lg font-bold tabular-nums sm:text-2xl ${net < 0 ? "text-red-700" : "text-slate-900"}`}>{money(net)}</p>
           </div>
         </div>
+      </section>
+
+      <section className="grid gap-3 sm:grid-cols-3">
+        {[
+          ["Maosh hisoblangan", financialDues.filter((d) => d.employee_id).reduce((s, d) => s + d.expected, 0)],
+          ["Maosh qoldig'i", financialDues.filter((d) => d.employee_id).reduce((s, d) => s + d.remaining, 0)],
+          ["Doimiy to'lov qoldig'i", financialDues.filter((d) => d.recurring_id).reduce((s, d) => s + d.remaining, 0)],
+        ].map(([label, amount]) => (
+          <div key={label} className="card p-4">
+            <p className="text-xs font-semibold text-slate-500">{label}</p>
+            <p className="mt-1 text-lg font-bold tabular-nums text-slate-900">{money(Number(amount))}</p>
+          </div>
+        ))}
+        <Link href={`/expenses?month=${r.month}&tab=salary`} className="text-sm font-semibold text-indigo-600 sm:col-span-3">Maosh va doimiy to&apos;lovlar hisob-kitobi →</Link>
       </section>
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">

@@ -5,17 +5,45 @@ import { dbError, text, type ActionState } from "@/lib/action";
 import { requireOwner } from "@/lib/auth";
 import { parseAmount, today } from "@/lib/format";
 
+function refreshFinance() {
+  for (const path of ["/expenses", "/staff", "/reports", "/"]) revalidatePath(path);
+}
+
+function expenseDate(data: FormData) {
+  const value = text(data, "spent_on") || today();
+  const parsed = new Date(value + "T00:00:00Z");
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parsed.getTime())
+    && parsed.toISOString().slice(0, 10) === value && value <= today() ? value : null;
+}
+
+function startMonth(data: FormData) {
+  const month = text(data, "starts_month") || today().slice(0, 7);
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month >= "2000-01" ? month + "-01" : null;
+}
+
+function dayOfMonth(data: FormData, field: string) {
+  const day = Number(text(data, field));
+  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+}
+
+function financeError(error: { code?: string; message: string }): ActionState {
+  if (error.code === "22023") return { error: "Summa qoldiqdan oshmasligi va sana to'g'ri bo'lishi kerak. Sahifani yangilab tekshiring." };
+  if (error.code === "23514") return { error: "Toifa faol bo'lishi va faol doimiy to'lovlarga bog'lanmagan bo'lishi kerak." };
+  return dbError(error);
+}
+
 export async function addExpense(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireOwner();
-  const amount = parseAmount(text(data, "amount"));
-  const category = text(data, "category");
-  const spent_on = text(data, "spent_on") || today();
-  if (!amount || !category) return { error: "Summa va turini kiriting." };
-  const { error } = await supabase
-    .from("expenses")
-    .insert({ org_id: profile.org_id, amount, category, spent_on, note: text(data, "note") });
-  if (error) return dbError(error);
-  revalidatePath("/expenses");
+  const { supabase } = await requireOwner();
+  const expense_amount = parseAmount(text(data, "amount"));
+  const selected_category = text(data, "category_id");
+  const expense_date = expenseDate(data);
+  const expense_request = text(data, "request_id");
+  if (!expense_amount || !selected_category || !expense_date || !expense_request) return { error: "Summa, toifa va sanani to'g'ri kiriting." };
+  const { error } = await supabase.rpc("add_manual_expense", {
+    selected_category, expense_amount, expense_date, expense_note: text(data, "note"), expense_request,
+  });
+  if (error) return financeError(error);
+  refreshFinance();
   return { ok: "Xarajat saqlandi." };
 }
 
@@ -23,6 +51,138 @@ export async function deleteExpense(id: string): Promise<ActionState> {
   const { supabase } = await requireOwner();
   const { error } = await supabase.from("expenses").delete().eq("id", id);
   if (error) return dbError(error);
-  revalidatePath("/expenses");
-  return null;
+  refreshFinance();
+  return { ok: "Xarajat o'chirildi." };
+}
+
+export async function addCategory(_: ActionState, data: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireOwner();
+  const name = text(data, "name");
+  if (!name || name.length > 80) return { error: "Toifa nomini kiriting (80 belgigacha)." };
+  const { error } = await supabase.from("expense_categories").insert({ org_id: profile.org_id, name });
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: "Toifa qo'shildi." };
+}
+
+export async function saveCategory(id: string, _: ActionState, data: FormData): Promise<ActionState> {
+  const { supabase } = await requireOwner();
+  const name = text(data, "name");
+  if (!name || name.length > 80) return { error: "Toifa nomini kiriting (80 belgigacha)." };
+  const { error } = await supabase.from("expense_categories").update({ name }).eq("id", id);
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: "Toifa saqlandi." };
+}
+
+export async function toggleCategory(id: string, active: boolean): Promise<ActionState> {
+  const { supabase } = await requireOwner();
+  const { error } = await supabase.from("expense_categories").update({ active }).eq("id", id).eq("kind", "general");
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: active ? "Toifa faollashtirildi." : "Toifa arxivlandi." };
+}
+
+function employeeFields(data: FormData) {
+  const full_name = text(data, "full_name");
+  const position = text(data, "position");
+  const monthly_salary = parseAmount(text(data, "monthly_salary") || "0");
+  const pay_day = dayOfMonth(data, "pay_day");
+  if (!full_name || full_name.length > 150 || !position || position.length > 80 || monthly_salary === null || !pay_day) return null;
+  return { full_name, position, monthly_salary, pay_day };
+}
+
+export async function addEmployee(_: ActionState, data: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireOwner();
+  const fields = employeeFields(data);
+  const starts_month = startMonth(data);
+  if (!fields || !starts_month) return { error: "Xodim, maosh va boshlanish oyini tekshiring." };
+  const { error } = await supabase.from("employees").insert({ ...fields, starts_month, org_id: profile.org_id });
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: "Xodim qo'shildi." };
+}
+
+export async function saveEmployee(id: string, _: ActionState, data: FormData): Promise<ActionState> {
+  const { supabase } = await requireOwner();
+  const fields = employeeFields(data);
+  if (!fields) return { error: "Xodim ma'lumotlarini tekshiring." };
+  const { error } = await supabase.from("employees").update(fields).eq("id", id);
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: "Xodim ma'lumotlari saqlandi." };
+}
+
+export async function toggleEmployee(id: string, active: boolean): Promise<ActionState> {
+  const { supabase } = await requireOwner();
+  const { error } = await supabase.from("employees").update({ active }).eq("id", id);
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: active ? "Xodim faollashtirildi." : "Xodim arxivlandi." };
+}
+
+function recurringFields(data: FormData) {
+  const name = text(data, "name");
+  const category_id = text(data, "category_id");
+  const monthly_amount = parseAmount(text(data, "monthly_amount"));
+  const due_day = dayOfMonth(data, "due_day");
+  if (!name || name.length > 150 || !category_id || !monthly_amount || !due_day) return null;
+  return { name, category_id, monthly_amount, due_day };
+}
+
+export async function addRecurring(_: ActionState, data: FormData): Promise<ActionState> {
+  const { supabase, profile } = await requireOwner();
+  const fields = recurringFields(data);
+  const starts_month = startMonth(data);
+  if (!fields || !starts_month) return { error: "To'lov nomi, toifasi, summasi va kunini kiriting." };
+  const { error } = await supabase.from("recurring_expenses").insert({ ...fields, starts_month, org_id: profile.org_id });
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: "Doimiy to'lov qo'shildi." };
+}
+
+export async function saveRecurring(id: string, _: ActionState, data: FormData): Promise<ActionState> {
+  const { supabase } = await requireOwner();
+  const fields = recurringFields(data);
+  if (!fields) return { error: "To'lov ma'lumotlarini tekshiring." };
+  const { error } = await supabase.from("recurring_expenses").update(fields).eq("id", id);
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: "Doimiy to'lov saqlandi." };
+}
+
+export async function toggleRecurring(id: string, active: boolean): Promise<ActionState> {
+  const { supabase } = await requireOwner();
+  const { error } = await supabase.from("recurring_expenses").update({ active }).eq("id", id);
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: active ? "To'lov faollashtirildi." : "To'lov arxivlandi." };
+}
+
+export async function payDues(_: ActionState, data: FormData): Promise<ActionState> {
+  const { supabase } = await requireOwner();
+  const due_ids = [...new Set(data.getAll("due_id").map(String))];
+  const amountText = text(data, "amount");
+  const payment_amount = amountText ? parseAmount(amountText) : null;
+  const payment_date = expenseDate(data);
+  const payment_request = text(data, "request_id");
+  if (!due_ids.length || !payment_date || !payment_request || (amountText && (!payment_amount || due_ids.length !== 1))) {
+    return { error: "To'lovlar, summa va sanani tekshiring." };
+  }
+  const { error } = await supabase.rpc("pay_expense_dues", {
+    due_ids, payment_amount, payment_date, payment_note: text(data, "note"), payment_request,
+  });
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: "To'lov xarajatlarga yozildi." };
+}
+
+export async function adjustDue(id: string, _: ActionState, data: FormData): Promise<ActionState> {
+  const { supabase } = await requireOwner();
+  const new_amount = parseAmount(text(data, "amount"));
+  if (!new_amount) return { error: "Summani kiriting." };
+  const { error } = await supabase.rpc("adjust_expense_due", { due: id, new_amount });
+  if (error) return financeError(error);
+  refreshFinance();
+  return { ok: "Shu oy uchun summa yangilandi." };
 }

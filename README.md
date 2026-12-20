@@ -9,7 +9,7 @@ Bog'cha uchun davomat (yuz orqali yoki qo'lda), badal, qarz, xarajat va hisobotl
 
 ### 1. Supabase loyihasi
 1. https://supabase.com da yangi loyiha oching (region: Frankfurt yaqinroq).
-2. **SQL Editor** ga `supabase/migrations/20261217000000_init.sql` faylining hammasini qo'yib, **Run** qiling.
+2. **SQL Editor** da `supabase/migrations/` dagi SQL fayllarni nomi bo'yicha ketma-ket ishga tushiring.
 3. **Authentication > Sign In / Providers** da **Allow new users to sign up** ni **o'chiring**.
 4. **Connect** / **API Keys** oynasidan URL, publishable key va secret key ni oling.
 
@@ -45,6 +45,14 @@ Supabase bepul tarifi uzoq ishlatilmasa to'xtab qoladi va zaxira nusxa cheklanga
 - Badal o'zgarsa, keyingi oydan qo'llanadi (0 bo'lsa, shu oyga ham).
 - Bola chiqarilsa badal to'xtaydi, yuz ma'lumoti o'chiriladi; qaytsa, qaytgan oyidan boshlanadi.
 - Boshlanish oyi — bola tizimga qo'shilgan oy. Oldingi eski qarzlarni kiritish hozircha yo'q.
+
+## Xarajat, maosh va doimiy to'lovlar
+
+- Har bir bog'cha o'z xarajat toifalarini qo'shadi, nomini o'zgartiradi yoki arxivlaydi. Boshlang'ich toifalar yangi tashkilotga avtomatik yaratiladi.
+- Xodimlar bo'limida login talab qilmaydigan xodimlar va tarbiyachilarning oyligi belgilanadi. Tarbiyachi hisobi o'chirilganda maosh tarixi saqlanadi.
+- Oylik maosh va doimiy to'lovlar boshlanish oyidan hisoblanadi. Reja o'zgarganda avval hisoblangan oylar saqlanadi. Joriy oy summasini alohida tahrirlash mumkin.
+- Qisman to'lov, avans yoki bir nechta majburiyatni yopish haqiqiy to'lov sanasida xarajatlarga yoziladi. To'lov xato bo'lsa, xarajatlar tarixidan bekor qiling.
+- Mavjud Supabase bazasiga yangi kodni chiqarishdan avval `20261220000000_expense_management.sql` migratsiyasini bir marta qo'llang. Eski xarajatlar va tarbiyachilar saqlanadi; yangi jadvallar tenant RLS siyosati bilan himoyalangan.
 
 ## Sinov (bog'chada albatta)
 - [ ] Haqiqiy telefonda va yorug'likda 5-10 bola bilan yuz tanishni tekshirish
