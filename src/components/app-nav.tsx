@@ -109,7 +109,7 @@ export function AppNav({ role, name, signOutAction }: { role: "owner" | "teacher
       {moreOpen && (
         <div className="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[2px] md:hidden" onClick={() => setMoreOpen(false)}>
           <div
-            className="fixed inset-x-3 bottom-20 grid gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl"
+            className="fixed inset-x-3 bottom-24 grid gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             {mobileSecondary.map((l) => {
@@ -134,7 +134,7 @@ export function AppNav({ role, name, signOutAction }: { role: "owner" | "teacher
 
       <nav
         aria-label="Mobil menyu"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden print:hidden"
+        className="fixed inset-x-3 bottom-3 z-40 rounded-2xl border border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_8px_30px_rgba(15,23,42,0.12)] backdrop-blur-xl md:hidden print:hidden"
       >
         <div className={`mx-auto grid max-w-md ${role === "owner" ? "grid-cols-5" : "grid-cols-2"}`}>
           {mobilePrimary.map((l) => {

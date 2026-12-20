@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { Avatar } from "@/components/avatar";
 import { FaceCapture } from "@/components/face-capture";
+import { MoneyInput } from "@/components/money-input";
+import { NameInput } from "@/components/name-input";
+import { PhoneInput } from "@/components/phone-input";
 import { getSession } from "@/lib/auth";
 import { fetchAll, getBalances, listGroups, photoUrls, type Child } from "@/lib/data";
 import { date, money, monthRange } from "@/lib/format";
@@ -51,7 +54,7 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
       {(owner || profile.can_take_payments) && (
         <ActionForm action={addPayment.bind(null, id)} submit="To'lovni saqlash" reset>
           <h2>To&apos;lov qabul qilish</h2>
-          <input className="input" name="amount" inputMode="numeric" placeholder="Summa" required />
+          <MoneyInput name="amount" placeholder="Summa" required />
           <input className="input" name="note" placeholder="Izoh (naqd, karta...)" />
         </ActionForm>
       )}
@@ -90,9 +93,9 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
         <>
           <ActionForm action={updateChild.bind(null, id)} submit="Saqlash">
             <h2>Ma&apos;lumotlar</h2>
-            <label className="label">Ism<input className="input" name="first_name" defaultValue={child.first_name} required /></label>
-            <label className="label">Familiya<input className="input" name="last_name" defaultValue={child.last_name} required /></label>
-            <label className="label">Telefon<input className="input" name="phone" type="tel" defaultValue={child.phone} required /></label>
+            <label className="label">Ism<NameInput name="first_name" defaultValue={child.first_name} required /></label>
+            <label className="label">Familiya<NameInput name="last_name" defaultValue={child.last_name} required /></label>
+            <label className="label">Telefon<PhoneInput name="phone" defaultValue={child.phone} required /></label>
             <label className="label">
               Guruh
               <select className="input" name="group_id" defaultValue={child.group_id}>
@@ -100,13 +103,13 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
               </select>
             </label>
             <label className="label">
-              Oylik badal (so&apos;m)
-              <input className="input" name="monthly_fee" inputMode="numeric" defaultValue={child.monthly_fee} required />
+              Oylik badal
+              <MoneyInput name="monthly_fee" defaultValue={child.monthly_fee} required />
               <span className="font-normal text-slate-500">O&apos;zgarish keyingi oydan qo&apos;llanadi.</span>
             </label>
             <label className="label">
-              Eski qarz (so&apos;m)
-              <input className="input" name="opening_debt" inputMode="numeric" defaultValue={openingCharge.data?.amount ?? 0} />
+              Eski qarz (ixtiyoriy)
+              <MoneyInput name="opening_debt" defaultValue={openingCharge.data?.amount ?? 0} />
             </label>
           </ActionForm>
           <ActionForm

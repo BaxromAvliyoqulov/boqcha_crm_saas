@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { findMatch, type KnownFace } from "../src/lib/face/match";
 import { extractLivenessMetrics, isLiveSequence, type Point } from "../src/lib/face/liveness";
 import { parseFaceInput } from "../src/lib/face/parse";
-import { csvCell, loginToEmail, monthRange, parseAmount, today } from "../src/lib/format";
+import { cleanName, csvCell, formatAmount, formatUzPhone, loginToEmail, monthRange, normalizeUzPhone, parseAmount, today } from "../src/lib/format";
 
 const vec = (x: number) => [x, 0, 0];
 const known: KnownFace[] = [
@@ -47,6 +47,24 @@ describe("formatlar", () => {
     expect(loginToEmail("a@b")).toBeNull();
   });
   it("CSV formulaga aylanmaydi", () => expect(csvCell("=1+1")).toBe(`"'=1+1"`));
+  it("summa ajratish", () => {
+    expect(formatAmount("2000")).toBe("2 000");
+    expect(formatAmount("2000000")).toBe("2 000 000");
+    expect(formatAmount("200abc000")).toBe("200 000");
+    expect(formatAmount("")).toBe("");
+  });
+  it("O'zbekiston telefoni", () => {
+    expect(formatUzPhone("998990746257")).toBe("+998 99 074 62 57");
+    expect(formatUzPhone("901234567")).toBe("+998 90 123 45 67");
+    expect(normalizeUzPhone("90 123 45 67")).toBe("+998 90 123 45 67");
+    expect(normalizeUzPhone("90123")).toBeNull();
+  });
+  it("ism tozalash", () => {
+    expect(cleanName("  ali  ")).toBe("Ali");
+    expect(cleanName("o'ktam")).toBe("O'ktam");
+    expect(cleanName("Test123")).toBeNull();
+    expect(cleanName("A")).toBeNull();
+  });
 });
 
 describe("yuz jonliligi", () => {

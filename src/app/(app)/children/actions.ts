@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { dbError, text, type ActionState } from "@/lib/action";
 import { getSession, requireOwner } from "@/lib/auth";
 import { parseFaceInput } from "@/lib/face/parse";
-import { money, parseAmount } from "@/lib/format";
+import { cleanName, money, normalizeUzPhone, parseAmount } from "@/lib/format";
 import { createAdmin } from "@/lib/supabase/server";
 
 const OPENING_DEBT_PERIOD = "1970-01-01";
@@ -43,13 +43,15 @@ async function saveFace(db: Db, orgId: string, childId: string, face: { jpeg: st
 
 export async function createChild(_: ActionState, data: FormData): Promise<ActionState> {
   const { supabase, profile } = await getSession();
-  const first_name = text(data, "first_name");
-  const last_name = text(data, "last_name");
-  const phone = text(data, "phone");
+  const first_name = cleanName(text(data, "first_name"));
+  const last_name = cleanName(text(data, "last_name"));
+  const phone = normalizeUzPhone(text(data, "phone"));
   const group_id = text(data, "group_id");
   const monthly_fee = parseAmount(text(data, "monthly_fee") || "0");
   const opening_debt = parseAmount(text(data, "opening_debt") || "0");
-  if (!first_name || !last_name || !phone || !group_id) return { error: "Ism, familiya, telefon va guruhni kiriting." };
+  if (!first_name || !last_name) return { error: "Ism va familiya faqat harflardan (kamida 2 belgi) iborat bo'lsin." };
+  if (!phone) return { error: "Telefon raqamni to'liq kiriting: +998 90 123 45 67." };
+  if (!group_id) return { error: "Guruhni tanlang." };
   if (monthly_fee === null) return { error: "Badal faqat raqam bo'lsin." };
   if (opening_debt === null) return { error: "Eski qarz faqat raqam bo'lsin." };
   if (opening_debt > 0 && profile.role !== "owner") return { error: "Eski qarzni faqat egasi kirita oladi." };
@@ -88,15 +90,16 @@ export async function updateChild(childId: string, _: ActionState, data: FormDat
   const { supabase } = await requireOwner();
   const monthly_fee = parseAmount(text(data, "monthly_fee"));
   const opening_debt = parseAmount(text(data, "opening_debt") || "0");
-  const values = {
-    first_name: text(data, "first_name"),
-    last_name: text(data, "last_name"),
-    phone: text(data, "phone"),
-    group_id: text(data, "group_id"),
-  };
-  if (Object.values(values).some((v) => !v) || monthly_fee === null || opening_debt === null) {
+  const first_name = cleanName(text(data, "first_name"));
+  const last_name = cleanName(text(data, "last_name"));
+  const phone = normalizeUzPhone(text(data, "phone"));
+  const group_id = text(data, "group_id");
+  if (!first_name || !last_name) return { error: "Ism va familiya faqat harflardan (kamida 2 belgi) iborat bo'lsin." };
+  if (!phone) return { error: "Telefon raqamni to'liq kiriting: +998 90 123 45 67." };
+  if (!group_id || monthly_fee === null || opening_debt === null) {
     return { error: "Maydonlarni to'g'ri to'ldiring." };
   }
+  const values = { first_name, last_name, phone, group_id };
   const { error } = await supabase.from("children").update({ ...values, monthly_fee }).eq("id", childId);
   if (error) return dbError(error);
   const debtRes = await saveOpeningDebt(childId, opening_debt);

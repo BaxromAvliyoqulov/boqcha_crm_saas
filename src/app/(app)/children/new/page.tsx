@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { FaceCapture } from "@/components/face-capture";
+import { MoneyInput } from "@/components/money-input";
+import { NameInput } from "@/components/name-input";
+import { PhoneInput } from "@/components/phone-input";
 import { getSession } from "@/lib/auth";
 import { listGroups } from "@/lib/data";
 import { createChild } from "../actions";
@@ -17,18 +20,26 @@ export default async function NewChildPage() {
         </p>
       ) : (
         <ActionForm action={createChild} submit="Saqlash">
-          <label className="label">Ism<input className="input" name="first_name" required /></label>
-          <label className="label">Familiya<input className="input" name="last_name" required /></label>
-          <label className="label">Telefon<input className="input" name="phone" type="tel" required /></label>
+          <label className="label">Ism<NameInput name="first_name" placeholder="Masalan: Ali" required /></label>
+          <label className="label">Familiya<NameInput name="last_name" placeholder="Masalan: Karimov" required /></label>
+          <label className="label">Telefon (ota-ona)<PhoneInput name="phone" required /></label>
           <label className="label">
             Guruh
             <select className="input" name="group_id" required>
               {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           </label>
-          <label className="label">Oylik badal (so&apos;m)<input className="input" name="monthly_fee" inputMode="numeric" /></label>
+          <label className="label">Oylik badal<MoneyInput name="monthly_fee" placeholder="500 000" /></label>
           {profile.role === "owner" && (
-            <label className="label">Eski qarz (so&apos;m)<input className="input" name="opening_debt" inputMode="numeric" placeholder="0" /></label>
+            <details className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-3">
+              <summary className="cursor-pointer text-sm font-medium text-slate-600">
+                Eski qarz kiritish (ixtiyoriy)
+              </summary>
+              <label className="label mt-2">
+                Avvalgi oylardan qolgan qarz
+                <MoneyInput name="opening_debt" placeholder="0" />
+              </label>
+            </details>
           )}
           <FaceCapture />
         </ActionForm>

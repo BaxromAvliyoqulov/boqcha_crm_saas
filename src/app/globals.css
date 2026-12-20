@@ -2,9 +2,10 @@
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-900;
+    @apply min-h-screen bg-slate-50 text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-900;
     background-image: radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.06) 0px, transparent 50%),
       radial-gradient(at 0% 100%, rgba(16, 185, 129, 0.04) 0px, transparent 50%);
+    background-attachment: fixed;
   }
   h1 { @apply text-2xl font-bold tracking-tight text-slate-900; }
   h2 { @apply text-base font-semibold tracking-tight text-slate-800; }

@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/action-form";
+import { MoneyInput } from "@/components/money-input";
 import { requireOwner } from "@/lib/auth";
 import { fetchAll } from "@/lib/data";
 import { date, money, monthRange, today } from "@/lib/format";
@@ -17,7 +18,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
     <>
       <h1>Xarajatlar</h1>
       <ActionForm action={addExpense} submit="Qo'shish" reset>
-        <input className="input" name="amount" inputMode="numeric" placeholder="Summa" required />
+        <MoneyInput name="amount" placeholder="Summa" required />
         <select className="input" name="category" aria-label="Turi">
           {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
         </select>

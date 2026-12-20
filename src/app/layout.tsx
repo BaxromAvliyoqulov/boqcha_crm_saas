@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "Bog'cha CRM",
   description: "Bog'cha davomati va hisob-kitobi",
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

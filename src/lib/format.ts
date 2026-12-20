@@ -29,6 +29,42 @@ export function parseAmount(value: unknown): number | null {
   return Number(s);
 }
 
+/** Raqamlarni "2 000 000" ko'rinishida ajratadi (input uchun). */
+export function formatAmount(value: string | number): string {
+  const digits = String(value ?? "").replace(/\D/g, "").slice(0, 12);
+  if (!digits) return "";
+  const cleaned = digits.replace(/^0+(?=\d)/, "");
+  return cleaned.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+}
+
+/** O'zbekiston telefon raqamini "+998 90 123 45 67" ko'rinishiga keltiradi. */
+export function formatUzPhone(value: string): string {
+  const raw = value.replace(/\D/g, "");
+  if (!raw) return "";
+  const local = (raw.startsWith("998") ? raw.slice(3) : raw).slice(0, 9);
+  const parts = [local.slice(0, 2), local.slice(2, 5), local.slice(5, 7), local.slice(7, 9)].filter(Boolean);
+  return parts.length ? `+998 ${parts.join(" ")}` : "+998";
+}
+
+/** To'liq O'zbekiston raqamini tekshiradi ("+998 90 123 45 67"), aks holda null. */
+export function normalizeUzPhone(value: string): string | null {
+  const digits = value.replace(/\D/g, "");
+  const full = digits.length === 9 ? `998${digits}` : digits;
+  if (!/^998\d{9}$/.test(full)) return null;
+  return formatUzPhone(full);
+}
+
+/** Ism/familiyani tozalaydi va bosh harfini katta qiladi; noto'g'ri bo'lsa null. */
+export function cleanName(value: string): string | null {
+  const s = value.replace(/\s+/g, " ").trim();
+  if (s.length < 2 || s.length > 50) return null;
+  if (!/^[\p{L}'’`ʻ\- ]+$/u.test(s)) return null;
+  return s
+    .split(" ")
+    .map((w) => (w ? w[0].toLocaleUpperCase("uz-UZ") + w.slice(1) : ""))
+    .join(" ");
+}
+
 export function loginToEmail(login: string): string | null {
   const s = login.trim().toLowerCase();
   return /^[a-z0-9._-]{3,32}$/.test(s) ? `${s}@users.boqcha.app` : null;
