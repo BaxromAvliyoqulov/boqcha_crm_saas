@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { OfflineBanner } from "@/components/offline-banner";
 import { PwaRegister } from "@/components/pwa-register";
+import { ToastProvider } from "@/components/toast";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -26,8 +28,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="uz">
       <body>
-        <PwaRegister />
-        {children}
+        <ToastProvider>
+          <OfflineBanner />
+          <PwaRegister />
+          {children}
+        </ToastProvider>
       </body>
     </html>
   );

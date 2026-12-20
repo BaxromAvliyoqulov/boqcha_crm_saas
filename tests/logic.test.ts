@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { activeWorkWeek, dayInfo } from "../src/lib/calendar";
 import { findMatch, type KnownFace } from "../src/lib/face/match";
 import { extractLivenessMetrics, isLiveSequence, type Point } from "../src/lib/face/liveness";
 import { parseFaceInput } from "../src/lib/face/parse";
@@ -64,6 +65,21 @@ describe("formatlar", () => {
     expect(cleanName("o'ktam")).toBe("O'ktam");
     expect(cleanName("Test123")).toBeNull();
     expect(cleanName("A")).toBeNull();
+  });
+  it("dam olish va bayram kunlari", () => {
+    expect(dayInfo("2026-12-20").kind).toBe("weekend");
+    expect(dayInfo("2026-12-19").kind).toBe("weekend");
+    expect(dayInfo("2026-12-21").kind).toBe("work");
+    expect(dayInfo("2026-03-21").kind).toBe("holiday");
+  });
+  it("ish haftasi yakshanba 12:00 dan keyin keyingi haftaga o'tadi", () => {
+    // 2026-12-20 yakshanba; 06:00Z = 11:00 Toshkent, 07:00Z = 12:00 Toshkent
+    const beforeNoon = activeWorkWeek(new Date("2026-12-20T06:00:00Z"));
+    expect(beforeNoon.isNextWeek).toBe(false);
+    expect(beforeNoon.dates).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]);
+    const afterNoon = activeWorkWeek(new Date("2026-12-20T07:05:00Z"));
+    expect(afterNoon.isNextWeek).toBe(true);
+    expect(afterNoon.dates).toEqual(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25"]);
   });
 });
 

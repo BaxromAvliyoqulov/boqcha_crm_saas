@@ -22,6 +22,16 @@ export function date(value: string): string {
   return `${d}.${m}.${y}`;
 }
 
+/** ISO timestamptz -> "08:15", O'zbekiston vaqti bo'yicha. */
+export function time(value: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
+}
+
 /** "1 200 000" -> 1200000. Noto'g'ri bo'lsa null. */
 export function parseAmount(value: unknown): number | null {
   const s = String(value ?? "").replace(/[\s']/g, "");

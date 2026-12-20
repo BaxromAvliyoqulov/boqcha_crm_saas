@@ -24,6 +24,7 @@ export type Child = {
   monthly_fee: number;
   status: "active" | "left";
   consent_given_at: string | null;
+  created_at?: string;
 };
 export type Balance = { child_id: string; debt: number; current_due: number; advance: number };
 export type Group = { id: string; name: string };

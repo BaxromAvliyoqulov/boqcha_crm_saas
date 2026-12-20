@@ -6,8 +6,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { profile } = await getSession();
   return (
     <>
-      <AppNav role={profile.role} name={profile.full_name} signOutAction={signOut} />
-      <main className="mx-auto grid max-w-4xl gap-4 px-4 pt-4 pb-24 md:py-6">{children}</main>
+      <AppNav userId={profile.id} role={profile.role} name={profile.full_name} signOutAction={signOut} />
+      <div className="md:pl-60 print:pl-0">
+        <main className="mx-auto grid w-full max-w-[1600px] animate-[fade-up_0.25s_ease-out] gap-4 px-4 pt-4 pb-28 md:gap-6 md:px-8 md:py-7 print:max-w-none print:gap-3 print:p-0">{children}</main>
+      </div>
     </>
   );
 }
