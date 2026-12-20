@@ -21,7 +21,8 @@ export const getSession = cache(async () => {
     .select("id, org_id, role, full_name, can_take_payments")
     .eq("id", userId)
     .single<Profile>();
-  if (!profile) redirect("/login?error=profile");
+  // Disabled accounts cannot read even their own profile through RLS.
+  if (!profile) redirect("/login?error=access");
   return { supabase, profile };
 });
 

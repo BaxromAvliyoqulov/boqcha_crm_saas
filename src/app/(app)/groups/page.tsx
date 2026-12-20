@@ -2,26 +2,26 @@ import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { CreateModal } from "@/components/create-modal";
 import { requireOwner } from "@/lib/auth";
-import { listChildren, listGroups } from "@/lib/data";
+import { fetchAll, listChildren, listGroups } from "@/lib/data";
+import { listStaffGroupLinks } from "@/lib/staff";
 import { createGroup, deleteGroup, saveGroup } from "./actions";
 
 export default async function GroupsPage() {
   const { supabase } = await requireOwner();
-  const [groups, children, teachersRes, linksRes] = await Promise.all([
+  const [groups, children, teachers, links] = await Promise.all([
     listGroups(supabase),
     listChildren(supabase),
-    supabase.from("profiles").select("id, full_name").eq("role", "teacher").order("full_name"),
-    supabase.from("group_staff").select("group_id, profile_id"),
+    fetchAll<{ id: string; full_name: string; access_enabled: boolean }>((a, b) => supabase.from("profiles").select("id,full_name,access_enabled").eq("role", "teacher").order("full_name").order("id").range(a, b)),
+    listStaffGroupLinks(supabase),
   ]);
 
-  const teachers = teachersRes.data ?? [];
-  const links = linksRes.data ?? [];
+  const enabledIds = new Set(teachers.filter((t) => t.access_enabled).map((t) => t.id));
   const activeChildren = children.filter((c) => c.status === "active");
   const childCountByGroup = new Map<string, number>();
   for (const c of activeChildren) {
     childCountByGroup.set(c.group_id, (childCountByGroup.get(c.group_id) ?? 0) + 1);
   }
-  const totalAssignedTeachers = new Set(links.map((l) => l.profile_id)).size;
+  const totalAssignedTeachers = new Set(links.filter((l) => enabledIds.has(l.profile_id)).map((l) => l.profile_id)).size;
 
   return (
     <div className="grid gap-5">
@@ -30,15 +30,15 @@ export default async function GroupsPage() {
         <div>
           <h1>Guruhlar</h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            Guruh yaratish, nomini tahrirlash va tarbiyachilarni biriktirish
+            Guruh yaratish, nomini tahrirlash va xodimlarni biriktirish
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/staff" className="btn-light">+ Tarbiyachi</Link>
+          <Link href="/staff" className="btn-light">+ Xodim</Link>
           <CreateModal
             triggerLabel="+ Yangi guruh"
             title="Yangi guruh yaratish"
-            subtitle="Guruh nomini kiriting — keyin tarbiyachi biriktirish mumkin"
+            subtitle="Guruh nomini kiriting — keyin xodim biriktirish mumkin"
           >
             <ActionForm action={createGroup} submit="Guruhni saqlash" reset className="grid gap-3">
               <label className="label">
@@ -127,9 +127,9 @@ export default async function GroupsPage() {
             </svg>
           </span>
           <div className="relative z-10 mt-3">
-            <p className="text-xs font-semibold text-sky-600">Tarbiyachilar</p>
+            <p className="text-xs font-semibold text-sky-600">Guruh xodimlari</p>
             <p className="text-xl font-bold text-slate-900 tabular-nums sm:text-2xl">
-              {totalAssignedTeachers} / {teachers.length}
+              {totalAssignedTeachers} / {enabledIds.size}
             </p>
           </div>
         </div>
@@ -140,7 +140,7 @@ export default async function GroupsPage() {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4">
           {groups.map((g) => {
             const kidsCount = childCountByGroup.get(g.id) ?? 0;
-            const assignedCount = links.filter((l) => l.group_id === g.id).length;
+            const assignedCount = links.filter((l) => l.group_id === g.id && enabledIds.has(l.profile_id)).length;
             return (
               <section
                 key={g.id}
@@ -154,7 +154,7 @@ export default async function GroupsPage() {
                         {kidsCount} bola
                       </span>
                       <span className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-700 tabular-nums">
-                        {assignedCount} tarbiyachi
+                        {assignedCount} faol xodim
                       </span>
                     </div>
                   </div>
@@ -169,7 +169,7 @@ export default async function GroupsPage() {
                     <input className="input" name="name" defaultValue={g.name} required />
                   </label>
                   <div className="grid gap-1.5">
-                    <p className="text-xs font-semibold text-slate-500">Biriktirilgan tarbiyachilar</p>
+                    <p className="text-xs font-semibold text-slate-500">Biriktirilgan xodimlar</p>
                     {teachers.length > 0 ? (
                       <div className="grid max-h-40 gap-1.5 overflow-y-auto pr-1">
                         {teachers.map((t) => (
@@ -184,13 +184,13 @@ export default async function GroupsPage() {
                               defaultChecked={links.some((l) => l.group_id === g.id && l.profile_id === t.id)}
                               className="h-4 w-4 rounded border-slate-300 text-indigo-600"
                             />
-                            <span className="truncate">{t.full_name}</span>
+                            <span className="min-w-0 flex-1 truncate">{t.full_name}</span>{!t.access_enabled && <span className="shrink-0 text-xs text-amber-700">Kirish bloklangan</span>}
                           </label>
                         ))}
                       </div>
                     ) : (
                       <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-3 py-2.5 text-xs text-slate-500">
-                        Hali tarbiyachi qo&apos;shilmagan.{" "}
+                        Hali kirish huquqli xodim qo&apos;shilmagan.{" "}
                         <Link href="/staff" className="font-semibold text-indigo-600 underline">Qo&apos;shish</Link>
                       </p>
                     )}

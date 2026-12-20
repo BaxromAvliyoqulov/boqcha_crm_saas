@@ -33,7 +33,7 @@ Supabase bepul tarifi uzoq ishlatilmasa to'xtab qoladi va zaxira nusxa cheklanga
 
 ## Ishlatish tartibi
 1. Egasi: **Guruhlar** → guruh qo'shish.
-2. **Tarbiyachilar** → hisob yaratish, keyin **Guruhlar** da guruhga biriktirish.
+2. **Xodimlar** → xodim qo'shish, lavozim va maosh belgilash, zarur bo'lsa **Rol berish** orqali login va guruhlarni biriktirish.
 3. **Bolalar → Yangi bola**: ism, familiya, telefon, guruh, badal, rozilik, 3 ta surat.
 4. **Davomat** → "Yuz orqali davomat". Tanimasa, "Keldi" tugmasi.
 5. Pul olinganda bola sahifasida **To'lov qabul qilish**.
@@ -49,10 +49,17 @@ Supabase bepul tarifi uzoq ishlatilmasa to'xtab qoladi va zaxira nusxa cheklanga
 ## Xarajat, maosh va doimiy to'lovlar
 
 - Har bir bog'cha o'z xarajat toifalarini qo'shadi, nomini o'zgartiradi yoki arxivlaydi. Boshlang'ich toifalar yangi tashkilotga avtomatik yaratiladi.
-- Xodimlar bo'limida login talab qilmaydigan xodimlar va tarbiyachilarning oyligi belgilanadi. Tarbiyachi hisobi o'chirilganda maosh tarixi saqlanadi.
+- Xodimlar bo'limida login talab qilmaydigan xodimlar va tarbiyachilarning oyligi belgilanadi. Kirish hisobi o'chirilganda xodimning yozuvi va maosh tarixi saqlanadi. Xodim arxivlanganda kirish huquqi bloklanadi.
 - Oylik maosh va doimiy to'lovlar boshlanish oyidan hisoblanadi. Reja o'zgarganda avval hisoblangan oylar saqlanadi. Joriy oy summasini alohida tahrirlash mumkin.
 - Qisman to'lov, avans yoki bir nechta majburiyatni yopish haqiqiy to'lov sanasida xarajatlarga yoziladi. To'lov xato bo'lsa, xarajatlar tarixidan bekor qiling.
 - Mavjud Supabase bazasiga yangi kodni chiqarishdan avval `20261220000000_expense_management.sql` migratsiyasini bir marta qo'llang. Eski xarajatlar va tarbiyachilar saqlanadi; yangi jadvallar tenant RLS siyosati bilan himoyalangan.
+
+## Xodimlar va tizimga kirish huquqlari
+
+- Lavozimlar har bir bog'cha uchun alohida katalogda saqlanadi. Boshlang'ich lavozimlar avtomatik yaratiladi; qo'shish, nomini o'zgartirish va arxivlash mumkin.
+- Har bir xodim bir marta yaratiladi. Kirish uchun **Guruh xodimi** yoki **Guruh xodimi + to'lov qabul qilish** roli tanlanadi, login va guruhlar biriktiriladi. Lavozim ruxsatlarni avtomatik oshirmaydi.
+- Kirish huquqini o'chirish maoshni to'xtatmaydi. Xodimni arxivlash kelgusi maoshlarni to'xtatadi va mavjud sessiyaning RLS ruxsatlarini ham bekor qiladi. Qayta faollashtirilganda login roli alohida beriladi.
+- Mavjud bazada `20261221000000_staff_management.sql` migratsiyasini qo'llang. U eski xodim va tarbiyachi hisoblarini bog'laydi, lavozimlar tarixini saqlaydi.
 
 ## Sinov (bog'chada albatta)
 - [ ] Haqiqiy telefonda va yorug'likda 5-10 bola bilan yuz tanishni tekshirish

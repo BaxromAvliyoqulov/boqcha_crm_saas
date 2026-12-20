@@ -159,7 +159,7 @@ export function AppNav({
             </span>
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
-              <p className="text-xs text-slate-500">{role === "owner" ? "Egasi" : "Tarbiyachi"}</p>
+              <p className="text-xs text-slate-500">{role === "owner" ? "Egasi" : "Guruh xodimi"}</p>
             </div>
           </div>
           <form action={signOutAction}>
@@ -180,7 +180,7 @@ export function AppNav({
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold text-white shadow-sm shadow-indigo-600/25">B</span>
             <div className="leading-tight">
               <p className="text-sm font-bold text-slate-900">Bog&apos;cha CRM</p>
-              <p className="text-[11px] text-slate-500">{name} · {role === "owner" ? "Egasi" : "Tarbiyachi"}</p>
+              <p className="text-[11px] text-slate-500">{name} · {role === "owner" ? "Egasi" : "Guruh xodimi"}</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5">

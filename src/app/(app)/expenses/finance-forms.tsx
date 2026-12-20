@@ -5,6 +5,7 @@ import { MoneyInput } from "@/components/money-input";
 import { CustomSelect } from "@/components/custom-select";
 import { money, today } from "@/lib/format";
 import type { Employee, ExpenseCategory, ExpenseDue, RecurringExpense } from "@/lib/expense-management";
+import type { EmployeePosition } from "@/lib/staff";
 import { addEmployee, addExpense, addRecurring, adjustDue, payDues, saveEmployee, saveRecurring } from "./actions";
 
 export function ExpenseForm({ categories, selected }: { categories: ExpenseCategory[]; selected?: ExpenseCategory }) {
@@ -23,12 +24,16 @@ export function ExpenseForm({ categories, selected }: { categories: ExpenseCateg
   );
 }
 
-export function EmployeeForm({ employee }: { employee?: Employee }) {
+export function EmployeeForm({ employee, positions }: { employee?: Employee; positions: EmployeePosition[] }) {
+  const options = positions.filter((p) => p.active || p.id === employee?.position_id);
   return (
     <ActionForm action={employee ? saveEmployee.bind(null, employee.id) : addEmployee}
       submit={employee ? "Saqlash" : "Xodimni qo'shish"} className="grid gap-3" closeOnSuccess>
-      <label className="label">Ism familiya<input className="input" name="full_name" defaultValue={employee?.full_name} required maxLength={150} readOnly={!!employee?.profile_id} /></label>
-      <label className="label">Lavozim<input className="input" name="position" defaultValue={employee?.position} placeholder="Oshpaz, farrosh..." required maxLength={80} /></label>
+      <label className="label">Ism familiya<input className="input" name="full_name" defaultValue={employee?.full_name} required maxLength={150} /></label>
+      <div className="label">Lavozim
+        <CustomSelect name="position_id" ariaLabel="Lavozim" defaultValue={employee?.position_id ?? ""} placeholder="Lavozimni tanlang" required
+          options={options.map((p) => ({ value: p.id, label: p.name + (p.active ? "" : " (arxiv)") }))} />
+      </div>
       <label className="label">Oylik maosh<MoneyInput name="monthly_salary" defaultValue={employee?.monthly_salary} placeholder="0" /></label>
       <label className="label">Maosh berish kuni<input className="input" name="pay_day" type="number" min={1} max={31} defaultValue={employee?.pay_day ?? 1} required /></label>
       {!employee && <label className="label">Boshlanish oyi<input className="input" name="starts_month" type="month" defaultValue={today().slice(0, 7)} min="2000-01" required /></label>}

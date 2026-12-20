@@ -4,7 +4,7 @@ import { fetchAll } from "./data";
 
 export type ExpenseCategory = { id: string; name: string; kind: "general" | "salary"; active: boolean };
 export type Employee = {
-  id: string; profile_id: string | null; full_name: string; position: string;
+  id: string; profile_id: string | null; full_name: string; position: string; position_id: string;
   monthly_salary: number; pay_day: number; starts_month: string; active: boolean;
 };
 export type RecurringExpense = {
@@ -25,7 +25,7 @@ export const listExpenseCategories = (db: SupabaseClient) =>
   fetchAll<ExpenseCategory>((a, b) => db.from("expense_categories").select("id,name,kind,active").order("name").order("id").range(a, b));
 
 export const listEmployees = (db: SupabaseClient) =>
-  fetchAll<Employee>((a, b) => db.from("employees").select("id,profile_id,full_name,position,monthly_salary,pay_day,starts_month,active")
+  fetchAll<Employee>((a, b) => db.from("employees").select("id,profile_id,full_name,position,position_id,monthly_salary,pay_day,starts_month,active")
     .order("active", { ascending: false }).order("full_name").order("id").range(a, b));
 
 export const listRecurringExpenses = (db: SupabaseClient) =>

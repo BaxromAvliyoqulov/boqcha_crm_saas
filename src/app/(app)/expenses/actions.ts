@@ -85,40 +85,48 @@ export async function toggleCategory(id: string, active: boolean): Promise<Actio
 
 function employeeFields(data: FormData) {
   const full_name = text(data, "full_name");
-  const position = text(data, "position");
+  const position_id = text(data, "position_id");
   const monthly_salary = parseAmount(text(data, "monthly_salary") || "0");
   const pay_day = dayOfMonth(data, "pay_day");
-  if (!full_name || full_name.length > 150 || !position || position.length > 80 || monthly_salary === null || !pay_day) return null;
-  return { full_name, position, monthly_salary, pay_day };
+  if (!full_name || full_name.length > 150 || !position_id || monthly_salary === null || !pay_day) return null;
+  return { full_name, position_id, monthly_salary, pay_day };
 }
 
 export async function addEmployee(_: ActionState, data: FormData): Promise<ActionState> {
   const { supabase, profile } = await requireOwner();
   const fields = employeeFields(data);
   const starts_month = startMonth(data);
-  if (!fields || !starts_month) return { error: "Xodim, maosh va boshlanish oyini tekshiring." };
-  const { error } = await supabase.from("employees").insert({ ...fields, starts_month, org_id: profile.org_id });
-  if (error) return financeError(error);
+  if (!fields || !starts_month) return { error: "Xodim, lavozim, maosh va boshlanish oyini tekshiring." };
+  const { data: position, error: positionError } = await supabase.from("employee_positions")
+    .select("name").eq("id", fields.position_id).eq("active", true).maybeSingle();
+  if (positionError) return dbError(positionError);
+  if (!position) return { error: "Faol lavozimni tanlang." };
+  const { error } = await supabase.from("employees").insert({ ...fields, position: position.name, starts_month, org_id: profile.org_id });
+  if (error) return error.code === "23514" ? { error: "Lavozim mavjud emas yoki arxivlangan." } : dbError(error);
   refreshFinance();
-  return { ok: "Xodim qo'shildi." };
+  return { ok: "Xodim qo'shildi. Rol va kirish huquqi xodim qatoridan sozlanadi." };
 }
 
 export async function saveEmployee(id: string, _: ActionState, data: FormData): Promise<ActionState> {
   const { supabase } = await requireOwner();
   const fields = employeeFields(data);
   if (!fields) return { error: "Xodim ma'lumotlarini tekshiring." };
-  const { error } = await supabase.from("employees").update(fields).eq("id", id);
-  if (error) return financeError(error);
+  const { data: saved, error } = await supabase.from("employees").update(fields).eq("id", id).select("id").maybeSingle();
+  if (error) return error.code === "23514" ? { error: "Lavozim mavjud emas yoki arxivlangan." } : dbError(error);
+  if (!saved) return { error: "Xodim topilmadi." };
   refreshFinance();
+  revalidatePath("/groups");
   return { ok: "Xodim ma'lumotlari saqlandi." };
 }
 
 export async function toggleEmployee(id: string, active: boolean): Promise<ActionState> {
   const { supabase } = await requireOwner();
-  const { error } = await supabase.from("employees").update({ active }).eq("id", id);
-  if (error) return financeError(error);
+  const { data: saved, error } = await supabase.from("employees").update({ active }).eq("id", id).select("id").maybeSingle();
+  if (error) return dbError(error);
+  if (!saved) return { error: "Xodim topilmadi." };
   refreshFinance();
-  return { ok: active ? "Xodim faollashtirildi." : "Xodim arxivlandi." };
+  revalidatePath("/groups");
+  return { ok: active ? "Xodim faollashtirildi. Kirish huquqini alohida sozlang." : "Xodim arxivlandi va kirish huquqi o'chirildi." };
 }
 
 function recurringFields(data: FormData) {

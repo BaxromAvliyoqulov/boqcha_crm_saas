@@ -53,6 +53,7 @@ beforeAll(async () => {
   `);
   await db.exec(`insert into expenses(org_id,amount,category) values ('${ORG}',123,'Avvalgi toifa')`);
   await db.exec(readFileSync("supabase/migrations/20261220000000_expense_management.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261221000000_staff_management.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -230,7 +231,7 @@ describe("SaaS xarajatlar va maosh", () => {
     await as(OWNER, `update employees set monthly_salary=1800000 where id='${rows[0].id}'`);
     await as(OWNER, "select ensure_expense_dues()");
     await db.exec(`delete from auth.users where id='${NEW_TEACHER}'`);
-    expect(await as(OWNER, `select active,profile_id from employees where id='${rows[0].id}'`)).toEqual([{ active: false, profile_id: null }]);
+    expect(await as(OWNER, `select active,profile_id from employees where id='${rows[0].id}'`)).toEqual([{ active: true, profile_id: null }]);
     expect(await as(OWNER, `select expected::int from expense_dues where employee_id='${rows[0].id}'`)).toEqual([{ expected: 1800000 }]);
   });
 
@@ -303,5 +304,105 @@ describe("SaaS xarajatlar va maosh", () => {
     }
     await expect(as(teacher, "select ensure_expense_dues()")).rejects.toThrow(/not allowed/);
     await expect(pay(teacher, [salaryDue], null, 117)).rejects.toThrow(/not allowed/);
+  });
+});
+
+describe("xodim lavozimi va tizim ruxsatlari", () => {
+  const STAFF = id(200);
+  const LOGIN = id(201);
+  const OTHER_GROUP = id(202);
+  const CUSTOM_POS = id(203);
+  const ORG3 = id(204);
+  const BAD_LOGIN = id(205);
+  let position: string;
+
+  beforeAll(async () => {
+    const rows = await as<{ id: string }>(OWNER, "select id from employee_positions where name='Oshpaz'");
+    position = rows[0].id;
+    await db.exec(`
+      insert into auth.users(id) values ('${LOGIN}'),('${BAD_LOGIN}');
+      insert into groups(id,org_id,name) values ('${OTHER_GROUP}','${ORG2}','Boshqa bogcha');
+      insert into employee_positions(id,org_id,name) values ('${CUSTOM_POS}','${ORG}','Musiqa rahbari');
+      insert into employees(id,org_id,full_name,position,position_id,monthly_salary,pay_day,starts_month)
+      values ('${STAFF}','${ORG}','Sinov xodimi','Oshpaz','${position}',2000000,25,current_period());
+    `);
+    await as(OWNER, "select ensure_expense_dues()");
+  });
+
+  it("lavozimlar tenantga mos va yangi bog'chada avtomatik yaratiladi", async () => {
+    expect(await as(OWNER, "select id from employee_positions where name='Musiqa rahbari'")).toHaveLength(1);
+    expect(await as(OWNER2, "select id from employee_positions where name='Musiqa rahbari'")).toEqual([]);
+    expect(await as(OWNER2, "select id from employee_positions where name='Tarbiyachi'")).toHaveLength(1);
+    await db.exec(`insert into organizations(id,name) values ('${ORG3}','Yangi test org')`);
+    expect(await admin(`select count(*)::int as count from employee_positions where org_id='${ORG3}'`)).toEqual([{count:15}]);
+    await expect(as(OWNER2, `insert into employees(org_id,full_name,position,position_id) values ('${ORG2}','Xodim','Oshpaz','${position}')`)).rejects.toThrow(/position unavailable/);
+  });
+
+  it("lavozim almashtiriladi, nomi sinxronlashadi, arxivdagi avvalgi lavozim saqlanadi", async () => {
+    await as(OWNER, `update employees set position_id='${CUSTOM_POS}' where id='${STAFF}'`);
+    expect(await as(OWNER, `select position from employees where id='${STAFF}'`)).toEqual([{position:"Musiqa rahbari"}]);
+    await as(OWNER, `update employee_positions set name='Musiqa o\'qituvchisi' where id='${CUSTOM_POS}'`.replace("o'qituvchisi", "o''qituvchisi"));
+    expect(await as(OWNER, `select position from employees where id='${STAFF}'`)).toEqual([{position:"Musiqa o'qituvchisi"}]);
+    await as(OWNER, `update employee_positions set active=false where id='${CUSTOM_POS}'`);
+    await expect(as(OWNER, `insert into employees(org_id,full_name,position,position_id) values ('${ORG}','Yangi xodim','Test','${CUSTOM_POS}')`)).rejects.toThrow(/position unavailable/);
+    await as(OWNER, `update employees set monthly_salary=2100000 where id='${STAFF}'`);
+    expect(await as(OWNER, `select position_id from employees where id='${STAFF}'`)).toEqual([{position_id:CUSTOM_POS}]);
+  });
+
+  it("attach RPC faqat serverga ochiq, boshqa tenant guruhi bo'lsa butun tranzaksiya qaytariladi", async () => {
+    const attach = (login: string, group: string) => `select attach_staff_account('${ORG}','${STAFF}','${login}','staff-account',false,array['${group}']::uuid[])`;
+    await expect(as(OWNER, attach(LOGIN,G1))).rejects.toThrow(/permission denied/);
+    await expect(db.query(attach(BAD_LOGIN, OTHER_GROUP))).rejects.toThrow(/invalid groups/);
+    expect(await admin(`select profile_id from employees where id='${STAFF}'`)).toEqual([{profile_id:null}]);
+    expect(await admin(`select id from profiles where id='${BAD_LOGIN}'`)).toEqual([]);
+  });
+
+  it("xodimga login berilganda bitta xodim qoladi, maosh tarixi o'zgarmaydi va guruhga kira oladi", async () => {
+    const before = await admin(`select count(*)::int as count from employees where org_id='${ORG}'`);
+    await db.query(`select attach_staff_account('${ORG}','${STAFF}','${LOGIN}','staff-account',false,array['${G1}']::uuid[])`);
+    expect(await admin(`select count(*)::int as count from employees where org_id='${ORG}'`)).toEqual(before);
+    expect(await as(OWNER, `select profile_id,monthly_salary::int from employees where id='${STAFF}'`)).toEqual([{profile_id:LOGIN,monthly_salary:2100000}]);
+    expect(await as(OWNER, `select expected::int from expense_dues where employee_id='${STAFF}'`)).toEqual([{expected:2000000}]);
+    expect(await as(LOGIN, "select id from groups")).toEqual([{id:G1}]);
+    expect(await as(LOGIN, "select * from employees")).toEqual([]);
+    await expect(db.query(`select attach_staff_account('${ORG}','${STAFF}','${BAD_LOGIN}','duplicate',false,array[]::uuid[])`)).rejects.toThrow(/employee unavailable/);
+  });
+
+  it("rol va guruhlar o'zgarishi atomik va faqat egasi amalga oshiradi", async () => {
+    const set = (uid: string, enabled: boolean, pay: boolean, group: string) =>
+      as(uid, `select set_staff_access('${STAFF}',${enabled},${pay},array['${group}']::uuid[])`);
+    await expect(set(LOGIN,true,true,G2)).rejects.toThrow(/not allowed/);
+    await expect(set(OWNER2,true,true,OTHER_GROUP)).rejects.toThrow(/employee unavailable/);
+    await expect(set(OWNER,true,true,OTHER_GROUP)).rejects.toThrow(/invalid groups/);
+    expect(await as(LOGIN, "select id from groups")).toEqual([{id:G1}]);
+    expect(await as(LOGIN, "select private.can_pay() as allowed")).toEqual([{allowed:false}]);
+    await set(OWNER,true,true,G2);
+    expect(await as(LOGIN, "select id from groups")).toEqual([{id:G2}]);
+    expect(await as(LOGIN, "select private.can_pay() as allowed")).toEqual([{allowed:true}]);
+    await set(OWNER,false,false,G1);
+    expect(await as(LOGIN, "select id from groups")).toEqual([]);
+    expect(await as(LOGIN, "select id from organizations")).toEqual([]);
+    expect(await as(LOGIN, "select private.can_pay() as allowed")).toEqual([{allowed:false}]);
+    expect(await admin(`select group_id from group_staff where profile_id='${LOGIN}'`)).toEqual([{group_id:G2}]);
+    await set(OWNER,true,false,G2);
+  });
+
+  it("xodim ismi profilga sinxron, arxivlash mavjud sessiya huquqlarini yopadi", async () => {
+    await as(OWNER, `update employees set full_name='Yangilangan xodim' where id='${STAFF}'`);
+    expect(await admin(`select full_name from profiles where id='${LOGIN}'`)).toEqual([{full_name:"Yangilangan xodim"}]);
+    await as(OWNER, `update employees set active=false where id='${STAFF}'`);
+    expect(await as(LOGIN,"select id from groups")).toEqual([]);
+    expect(await admin(`select access_enabled from profiles where id='${LOGIN}'`)).toEqual([{access_enabled:false}]);
+    await expect(as(OWNER, `select set_staff_access('${STAFF}',true,true,array['${G1}']::uuid[])`)).rejects.toThrow(/employee unavailable/);
+    await as(OWNER, `update employees set active=true where id='${STAFF}'`);
+    expect(await as(LOGIN,"select id from groups")).toEqual([]);
+    await as(OWNER, `select set_staff_access('${STAFF}',true,false,array['${G1}']::uuid[])`);
+    expect(await as(LOGIN,"select id from groups")).toEqual([{id:G1}]);
+  });
+
+  it("login hisobi o'chirilsa xodim va maosh tarixi saqlanadi", async () => {
+    await db.exec(`delete from auth.users where id='${LOGIN}'`);
+    expect(await as(OWNER,`select active,profile_id from employees where id='${STAFF}'`)).toEqual([{active:true,profile_id:null}]);
+    expect(await as(OWNER,`select expected::int from expense_dues where employee_id='${STAFF}'`)).toEqual([{expected:2000000}]);
   });
 });
