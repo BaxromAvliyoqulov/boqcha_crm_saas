@@ -5,12 +5,13 @@ import { FaceCapture } from "@/components/face-capture";
 import { MoneyInput } from "@/components/money-input";
 import { NameInput } from "@/components/name-input";
 import { PhoneInput } from "@/components/phone-input";
-import { getSession } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { listGroups } from "@/lib/data";
 import { createChild } from "../actions";
 
 export default async function NewChildPage() {
-  const { supabase, profile } = await getSession();
+  const { supabase, access } = await requirePermission("children.create");
   const groups = await listGroups(supabase);
 
   return (
@@ -33,7 +34,7 @@ export default async function NewChildPage() {
           <p className="text-sm font-medium text-slate-600">
             Bola qo&apos;shishdan oldin kamida bitta guruh yaratish kerak.
           </p>
-          <Link href="/groups" className="btn">+ Guruh yaratish</Link>
+          {hasPermission(access, "groups.manage") ? <Link href="/groups" className="btn">+ Guruh yaratish</Link> : <p className="text-xs text-slate-500">Guruh biriktirish uchun egasiga murojaat qiling.</p>}
         </div>
       ) : (
         <ActionForm action={createChild} submit="Bolani saqlash" className="grid gap-5" buttonClass="btn w-full sm:w-auto sm:justify-self-end sm:px-8">
@@ -77,7 +78,7 @@ export default async function NewChildPage() {
                 <MoneyInput name="monthly_fee" placeholder="500 000" />
               </label>
 
-              {profile.role === "owner" && (
+              {hasPermission(access, "children.manage") && (
                 <details className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-3.5">
                   <summary className="cursor-pointer text-sm font-medium text-slate-600">
                     Eski qarz kiritish (ixtiyoriy)
@@ -90,13 +91,13 @@ export default async function NewChildPage() {
               )}
             </section>
 
-            <section className="card grid gap-3 lg:col-span-5">
+            {hasPermission(access, "children.face") && <section className="card grid gap-3 lg:col-span-5">
               <div>
                 <h2>Rasm va yuz tanish</h2>
                 <p className="text-xs text-slate-500">Ixtiyoriy — keyinroq ham qo&apos;shish mumkin</p>
               </div>
               <FaceCapture />
-            </section>
+            </section>}
           </div>
         </ActionForm>
       )}

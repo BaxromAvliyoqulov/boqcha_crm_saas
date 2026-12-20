@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { dbError, text, type ActionState } from "@/lib/action";
-import { requireOwner } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { parseAmount, today } from "@/lib/format";
 
 function refreshFinance() {
@@ -33,7 +33,7 @@ function financeError(error: { code?: string; message: string }): ActionState {
 }
 
 export async function addExpense(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("expenses.add");
   const expense_amount = parseAmount(text(data, "amount"));
   const selected_category = text(data, "category_id");
   const expense_date = expenseDate(data);
@@ -48,7 +48,7 @@ export async function addExpense(_: ActionState, data: FormData): Promise<Action
 }
 
 export async function deleteExpense(id: string): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("expenses.delete");
   const { error } = await supabase.from("expenses").delete().eq("id", id);
   if (error) return dbError(error);
   refreshFinance();
@@ -56,7 +56,7 @@ export async function deleteExpense(id: string): Promise<ActionState> {
 }
 
 export async function addCategory(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireOwner();
+  const { supabase, profile } = await requirePermission("expenses.categories");
   const name = text(data, "name");
   if (!name || name.length > 80) return { error: "Toifa nomini kiriting (80 belgigacha)." };
   const { error } = await supabase.from("expense_categories").insert({ org_id: profile.org_id, name });
@@ -66,7 +66,7 @@ export async function addCategory(_: ActionState, data: FormData): Promise<Actio
 }
 
 export async function saveCategory(id: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("expenses.categories");
   const name = text(data, "name");
   if (!name || name.length > 80) return { error: "Toifa nomini kiriting (80 belgigacha)." };
   const { error } = await supabase.from("expense_categories").update({ name }).eq("id", id);
@@ -76,7 +76,7 @@ export async function saveCategory(id: string, _: ActionState, data: FormData): 
 }
 
 export async function toggleCategory(id: string, active: boolean): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("expenses.categories");
   const { error } = await supabase.from("expense_categories").update({ active }).eq("id", id).eq("kind", "general");
   if (error) return financeError(error);
   refreshFinance();
@@ -93,7 +93,7 @@ function employeeFields(data: FormData) {
 }
 
 export async function addEmployee(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireOwner();
+  const { supabase, profile } = await requirePermission("staff.manage");
   const fields = employeeFields(data);
   const starts_month = startMonth(data);
   if (!fields || !starts_month) return { error: "Xodim, lavozim, maosh va boshlanish oyini tekshiring." };
@@ -108,7 +108,7 @@ export async function addEmployee(_: ActionState, data: FormData): Promise<Actio
 }
 
 export async function saveEmployee(id: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("staff.manage");
   const fields = employeeFields(data);
   if (!fields) return { error: "Xodim ma'lumotlarini tekshiring." };
   const { data: saved, error } = await supabase.from("employees").update(fields).eq("id", id).select("id").maybeSingle();
@@ -120,7 +120,7 @@ export async function saveEmployee(id: string, _: ActionState, data: FormData): 
 }
 
 export async function toggleEmployee(id: string, active: boolean): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("staff.manage");
   const { data: saved, error } = await supabase.from("employees").update({ active }).eq("id", id).select("id").maybeSingle();
   if (error) return dbError(error);
   if (!saved) return { error: "Xodim topilmadi." };
@@ -139,7 +139,7 @@ function recurringFields(data: FormData) {
 }
 
 export async function addRecurring(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireOwner();
+  const { supabase, profile } = await requirePermission("expenses.recurring");
   const fields = recurringFields(data);
   const starts_month = startMonth(data);
   if (!fields || !starts_month) return { error: "To'lov nomi, toifasi, summasi va kunini kiriting." };
@@ -150,7 +150,7 @@ export async function addRecurring(_: ActionState, data: FormData): Promise<Acti
 }
 
 export async function saveRecurring(id: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("expenses.recurring");
   const fields = recurringFields(data);
   if (!fields) return { error: "To'lov ma'lumotlarini tekshiring." };
   const { error } = await supabase.from("recurring_expenses").update(fields).eq("id", id);
@@ -160,7 +160,7 @@ export async function saveRecurring(id: string, _: ActionState, data: FormData):
 }
 
 export async function toggleRecurring(id: string, active: boolean): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("expenses.recurring");
   const { error } = await supabase.from("recurring_expenses").update({ active }).eq("id", id);
   if (error) return financeError(error);
   refreshFinance();
@@ -168,7 +168,7 @@ export async function toggleRecurring(id: string, active: boolean): Promise<Acti
 }
 
 export async function payDues(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("expenses.settle");
   const due_ids = [...new Set(data.getAll("due_id").map(String))];
   const amountText = text(data, "amount");
   const payment_amount = amountText ? parseAmount(amountText) : null;
@@ -186,7 +186,7 @@ export async function payDues(_: ActionState, data: FormData): Promise<ActionSta
 }
 
 export async function adjustDue(id: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("expenses.settle");
   const new_amount = parseAmount(text(data, "amount"));
   if (!new_amount) return { error: "Summani kiriting." };
   const { error } = await supabase.rpc("adjust_expense_due", { due: id, new_amount });

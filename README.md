@@ -2,7 +2,7 @@
 
 Bog'cha uchun davomat (yuz orqali yoki qo'lda), badal, qarz, xarajat va hisobotlar.
 
-**Rollar:** egasi (hammasi) va tarbiyachi (faqat o'z guruhlari).
+**Rollar:** Egasi, Admin, Mudira, Hisobchi, Tarbiyachi va bog'cha egasi yaratadigan maxsus rollar.
 **Texnologiya:** Next.js 16, Supabase (Postgres, Auth, Storage), face-api (brauzerda).
 
 ## Ishga tushirish (bir marta)
@@ -57,9 +57,16 @@ Supabase bepul tarifi uzoq ishlatilmasa to'xtab qoladi va zaxira nusxa cheklanga
 ## Xodimlar va tizimga kirish huquqlari
 
 - Lavozimlar har bir bog'cha uchun alohida katalogda saqlanadi. Boshlang'ich lavozimlar avtomatik yaratiladi; qo'shish, nomini o'zgartirish va arxivlash mumkin.
-- Har bir xodim bir marta yaratiladi. Kirish uchun **Guruh xodimi** yoki **Guruh xodimi + to'lov qabul qilish** roli tanlanadi, login va guruhlar biriktiriladi. Lavozim ruxsatlarni avtomatik oshirmaydi.
+- Har bir xodim bir marta yaratiladi. Kirish uchun tizim roli tanlanadi, login va guruhlar biriktiriladi. Lavozim ruxsatlarni avtomatik oshirmaydi.
 - Kirish huquqini o'chirish maoshni to'xtatmaydi. Xodimni arxivlash kelgusi maoshlarni to'xtatadi va mavjud sessiyaning RLS ruxsatlarini ham bekor qiladi. Qayta faollashtirilganda login roli alohida beriladi.
 - Mavjud bazada `20261221000000_staff_management.sql` migratsiyasini qo'llang. U eski xodim va tarbiyachi hisoblarini bog'laydi, lavozimlar tarixini saqlaydi.
+
+## Rollar va ruxsatlar
+
+- Egasi **Rollar va ruxsatlar** sahifasida har bir rol uchun sahifalarni ko'rish, alohida amallarni bajarish va guruhlar doirasini belgilaydi.
+- Admin, Mudira, Hisobchi, Tarbiyachi boshlang'ich rollari har bir bog'chaga mustaqil yaratiladi. Xodimga **Xodimlar** sahifasidan rol biriktiriladi.
+- Rol o'zgarishlari mavjud sessiyadagi server va RLS ruxsatlariga darhol ta'sir qiladi. Egasi boshqaruvi himoyalangan.
+- Mavjud bazada yangi koddan avval `20261222000000_access_roles.sql` migratsiyasini qo'llang.
 
 ## Sinov (bog'chada albatta)
 - [ ] Haqiqiy telefonda va yorug'likda 5-10 bola bilan yuz tanishni tekshirish

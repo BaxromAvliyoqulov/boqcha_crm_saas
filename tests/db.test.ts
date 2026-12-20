@@ -54,6 +54,7 @@ beforeAll(async () => {
   await db.exec(`insert into expenses(org_id,amount,category) values ('${ORG}',123,'Avvalgi toifa')`);
   await db.exec(readFileSync("supabase/migrations/20261220000000_expense_management.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261221000000_staff_management.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261222000000_access_roles.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -79,7 +80,7 @@ describe("ruxsatlar", () => {
   it("to'lov faqat ruxsat bilan", async () => {
     const pay = () => as(TEACHER, `insert into payments (child_id, amount) values ('${KID1}', 1) returning id`);
     await expect(pay()).rejects.toThrow(/row-level security/);
-    await db.exec(`update profiles set can_take_payments = true where id='${TEACHER}'`);
+    await db.exec(`update profiles set can_take_payments = true,access_role_id=(select id from access_roles where system_key='teacher_payments' and org_id='${ORG}') where id='${TEACHER}'`);
     await expect(pay()).resolves.toHaveLength(1);
     await db.exec(`delete from payments where child_id='${KID1}'`);
   });
@@ -404,5 +405,64 @@ describe("xodim lavozimi va tizim ruxsatlari", () => {
     await db.exec(`delete from auth.users where id='${LOGIN}'`);
     expect(await as(OWNER,`select active,profile_id from employees where id='${STAFF}'`)).toEqual([{active:true,profile_id:null}]);
     expect(await as(OWNER,`select expected::int from expense_dues where employee_id='${STAFF}'`)).toEqual([{expected:2000000}]);
+  });
+});
+
+
+describe("SaaS maxsus rollari", () => {
+  let CUSTOM: string;
+  const USER = id(91);
+  const EMP = id(92);
+  let foreignRole: string;
+
+  it("har bir bog'cha uchun mustaqil boshlang'ich rollar yaratiladi", async () => {
+    const roles = await as(OWNER, "select system_key from access_roles order by system_key");
+    expect(roles.map((r) => r.system_key)).toEqual(["accountant", "admin", "director", "teacher", "teacher_payments"]);
+    foreignRole = (await as<{ id: string }>(OWNER2, "select id from access_roles where system_key='admin'"))[0].id;
+    expect(await as(OWNER, `select id from access_roles where id='${foreignRole}'`)).toEqual([]);
+  });
+
+  it("egasi yangi rol yaratadi va xodimga biriktiradi", async () => {
+    CUSTOM = (await as<{ id: string }>(OWNER, `insert into access_roles(org_id,name,permissions) values ('${ORG}','Kuzatuvchi',array['groups.view']) returning id`))[0].id;
+    await db.exec(`insert into auth.users values ('${USER}'); insert into employees(id,org_id,full_name,position) values ('${EMP}','${ORG}','Test kuzatuvchi','Sinov')`);
+    await db.query(`select attach_staff_role_account('${ORG}','${EMP}','${USER}','observer-test','${CUSTOM}',array['${G1}']::uuid[])`);
+    expect((await as(USER, "select my_access() as access"))[0].access).toMatchObject({ role_name: "Kuzatuvchi", group_scope: "assigned", permissions: ["groups.view"] });
+    expect(await as(USER, "select id from groups")).toEqual([{ id: G1 }]);
+    expect(await as(USER, "select id from children")).toEqual([]);
+    expect(await as(USER, "select group_id from group_child_counts()")).toEqual([{ group_id: G1 }]);
+    expect(await as(USER, "select id from expenses")).toEqual([]);
+  });
+
+  it("xodim rolni o'zgartira olmaydi va boshqa tenant roli biriktirilmaydi", async () => {
+    await expect(as(USER, `insert into access_roles(org_id,name) values ('${ORG}','Admin2')`)).rejects.toThrow(/row-level security/);
+    expect(await as(USER, `update access_roles set name='X' where id='${CUSTOM}' returning id`)).toEqual([]);
+    const assign = (uid: string, rid: string) => as(uid, `select set_staff_role_access('${EMP}',true,'${rid}',array['${G1}']::uuid[])`);
+    await expect(assign(USER, CUSTOM)).rejects.toThrow(/not allowed/);
+    await expect(assign(OWNER, foreignRole)).rejects.toThrow(/role unavailable/);
+    await expect(as(OWNER, `update access_roles set active=false where id='${CUSTOM}'`)).rejects.toThrow(/role in use/);
+  });
+
+  it("rol tahriri mavjud sessiyaga ta'sir qiladi, ko'rish va yozish mustaqil", async () => {
+    await as(OWNER, `update access_roles set permissions=array['children.view'] where id='${CUSTOM}'`);
+    expect((await as(USER, "select my_access() as access"))[0].access).toMatchObject({ permissions: ["children.view"] });
+    expect(await as(USER, `select id from children where id='${KID1}'`)).toEqual([{ id: KID1 }]);
+    expect(await as(USER, `select id from children where id='${KID2}'`)).toEqual([]);
+    expect(await as(USER, `update children set monthly_fee=1 where id='${KID1}' returning id`)).toEqual([]);
+    const pay = () => as<{ id: string }>(USER, `insert into payments(child_id,amount) values ('${KID1}',1) returning id`);
+    await expect(pay()).rejects.toThrow(/row-level security/);
+    await as(OWNER, `update access_roles set permissions=array['children.view','payments.receive'] where id='${CUSTOM}'`);
+    const [payment] = await pay();
+    expect(await as(USER, `delete from payments where id='${payment.id}' returning id`)).toEqual([]);
+    await as(OWNER, `delete from payments where id='${payment.id}'`);
+    await expect(as(OWNER, `update access_roles set permissions=array['payments.receive'] where id='${CUSTOM}'`)).rejects.toThrow(/check constraint/);
+  });
+
+  it("xarajatlarni faqat ko'rish roli mutatsiyaga yo'l qo'ymaydi", async () => {
+    await as(OWNER, `update access_roles set group_scope='all',permissions=array['expenses.view'] where id='${CUSTOM}'`);
+    expect((await as(USER, "select id from expenses")).length).toBeGreaterThan(0);
+    await expect(as(USER, `insert into expenses(org_id,amount,category) values ('${ORG}',1,'Test')`)).rejects.toThrow(/row-level security/);
+    expect(await as(USER, "delete from expenses returning id")).toEqual([]);
+    expect(await as(USER, "select id from employees")).toEqual([]);
+    expect((await as(OWNER, "select my_access() as access"))[0].access).toMatchObject({ role_name: "Egasi", group_scope: "all" });
   });
 });

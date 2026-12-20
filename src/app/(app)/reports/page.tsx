@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { CashflowDonut } from "@/components/dashboard-charts";
 import { PrintButton } from "@/components/print-button";
-import { requireOwner } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { money } from "@/lib/format";
 import { monthReport } from "@/lib/report";
 import { listExpenseDues } from "@/lib/expense-management";
 
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
-  const { supabase } = await requireOwner();
+  const { supabase, access } = await requirePermission("reports.view");
   const r = await monthReport(supabase, (await searchParams).month as string | undefined);
   const net = r.income - r.expense;
   const financialDues = await listExpenseDues(supabase, r.month);
@@ -24,8 +25,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
             <input className="input w-auto" type="month" name="month" defaultValue={r.month} aria-label="Oy" />
             <button className="btn-light">Ko&apos;rsatish</button>
           </form>
-          <PrintButton label="Chop etish" />
-          <a className="btn" href={`/reports/export?month=${r.month}`}>Excel (.xlsx) yuklab olish</a>
+          {hasPermission(access, "reports.export") && <><PrintButton label="Chop etish" />
+          <a className="btn" href={`/reports/export?month=${r.month}`}>Excel (.xlsx) yuklab olish</a></>}
         </div>
       </header>
 

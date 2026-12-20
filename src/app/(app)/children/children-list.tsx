@@ -38,12 +38,14 @@ function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
 
 export function ChildrenList({
   rows,
+  canCreate,
   groups,
   initialFilter = "active",
   initialGroup = "",
   initialQuery = "",
 }: {
   rows: ChildRow[];
+  canCreate: boolean;
   groups: { id: string; name: string }[];
   initialFilter?: FilterTab;
   initialGroup?: string;
@@ -202,7 +204,7 @@ export function ChildrenList({
             {filtered.length} ta ko&apos;rsatilmoqda · {groups.length} ta guruh
           </p>
         </div>
-        <Link href="/children/new" className="btn">+ Yangi bola</Link>
+        {canCreate && <Link href="/children/new" className="btn">+ Yangi bola</Link>}
       </header>
 
       {/* Interactive test.me-style watermark KPI filter cards */}
@@ -392,7 +394,7 @@ export function ChildrenList({
             {rows.length === 0 ? "Hali birorta bola qo'shilmagan." : "Tanlangan filtr bo'yicha bola topilmadi."}
           </p>
           {rows.length === 0 ? (
-            <Link href="/children/new" className="btn">+ Yangi bola qo&apos;shish</Link>
+            canCreate && <Link href="/children/new" className="btn">+ Yangi bola qo&apos;shish</Link>
           ) : (
             <button
               type="button"

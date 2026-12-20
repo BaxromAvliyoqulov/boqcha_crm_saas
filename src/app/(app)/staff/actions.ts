@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireOwner } from "@/lib/auth";
+import { requireOwner, requirePermission } from "@/lib/auth";
 import { dbError, text, type ActionState } from "@/lib/action";
 import { loginToEmail } from "@/lib/format";
 import { createAdmin } from "@/lib/supabase/server";
@@ -27,15 +27,15 @@ export async function saveStaffAccess(id: string, _: ActionState, data: FormData
   if (readError) return dbError(readError);
   if (!employee) return { error: "Xodim topilmadi." };
   const role = text(data, "access_role");
-  if (!["disabled", "group", "payments"].includes(role)) return { error: "Tizim rolini tanlang." };
+  if (!role) return { error: "Tizim rolini tanlang." };
   const enabled = role !== "disabled";
-  const canPay = role === "payments";
+  const accessRole = role === "disabled" ? null : role;
   const groupIds = [...new Set(data.getAll("group_id").map(String))];
   if (enabled && !employee.active) return { error: "Avval xodimni faollashtiring." };
 
   if (employee.profile_id) {
-    const { error } = await supabase.rpc("set_staff_access", {
-      employee: id, enabled, can_pay: canPay, group_ids: groupIds,
+    const { error } = await supabase.rpc("set_staff_role_access", {
+      employee: id, enabled, access_role: accessRole, group_ids: groupIds,
     });
     if (error) return staffError(error);
   } else {
@@ -50,9 +50,9 @@ export async function saveStaffAccess(id: string, _: ActionState, data: FormData
     const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
     if (created.error) return { error: "Hisob yaratilmadi. Login band bo'lishi mumkin." };
     const authUser = created.data.user.id;
-    const { error } = await admin.rpc("attach_staff_account", {
+    const { error } = await admin.rpc("attach_staff_role_account", {
       organization: profile.org_id, employee: id, auth_user: authUser,
-      account_login: login, can_pay: canPay, group_ids: groupIds,
+      account_login: login, access_role: accessRole, group_ids: groupIds,
     });
     if (error) {
       // A successful DB transaction with a lost response must not delete a valid login.
@@ -92,7 +92,7 @@ export async function removeStaffAccount(id: string): Promise<ActionState> {
 }
 
 export async function addPosition(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireOwner();
+  const { supabase, profile } = await requirePermission("staff.manage");
   const name = text(data, "name");
   if (!name || name.length > 80) return { error: "Lavozim nomini kiriting (80 belgigacha)." };
   const { error } = await supabase.from("employee_positions").insert({ org_id: profile.org_id, name });
@@ -102,7 +102,7 @@ export async function addPosition(_: ActionState, data: FormData): Promise<Actio
 }
 
 export async function renamePosition(id: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("staff.manage");
   const name = text(data, "name");
   if (!name || name.length > 80) return { error: "Lavozim nomini kiriting (80 belgigacha)." };
   const { data: saved, error } = await supabase.from("employee_positions").update({ name }).eq("id", id).select("id").maybeSingle();
@@ -113,7 +113,7 @@ export async function renamePosition(id: string, _: ActionState, data: FormData)
 }
 
 export async function togglePosition(id: string, active: boolean): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("staff.manage");
   const { data: saved, error } = await supabase.from("employee_positions").update({ active }).eq("id", id).select("id").maybeSingle();
   if (error) return staffError(error);
   if (!saved) return { error: "Lavozim topilmadi." };

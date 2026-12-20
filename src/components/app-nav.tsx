@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { hasPermission, PERMISSION_SECTIONS, type AccessContext } from "@/lib/permissions";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -52,19 +53,16 @@ const OWNER_LINKS: { href: string; label: string; short: string; icon: IconName 
   { href: "/reports", label: "Hisobotlar", short: "Hisobot", icon: "reports" },
 ];
 
-const TEACHER_LINKS: { href: string; label: string; short: string; icon: IconName }[] = [
-  { href: "/attendance", label: "Davomat", short: "Davomat", icon: "scan" },
-  { href: "/children", label: "Bolalar", short: "Bolalar", icon: "kids" },
-];
-
 export function AppNav({
   userId,
   role,
+  access,
   name,
   signOutAction,
 }: {
   userId: string;
   role: "owner" | "teacher";
+  access: AccessContext;
   name: string;
   signOutAction: () => Promise<void>;
 }) {
@@ -104,9 +102,14 @@ export function AppNav({
 
   const handleUnlock = useCallback(() => setLocked(false), []);
 
-  const desktopLinks = role === "owner" ? OWNER_LINKS : TEACHER_LINKS;
-  const mobilePrimary = role === "owner" ? [OWNER_LINKS[0], OWNER_LINKS[1], OWNER_LINKS[2], OWNER_LINKS[6]] : TEACHER_LINKS;
-  const mobileSecondary = role === "owner" ? [OWNER_LINKS[3], OWNER_LINKS[4], OWNER_LINKS[5]] : [];
+  const desktopLinks = OWNER_LINKS.filter((link) => {
+    const permission = PERMISSION_SECTIONS.find((section) => section.path === link.href)?.page;
+    return permission && hasPermission(access, permission);
+  });
+  if (role === "owner") desktopLinks.push({ href: "/roles", label: "Rollar", short: "Rollar", icon: "lock" });
+  const priority = ["/", "/attendance", "/children", "/reports"];
+  const mobilePrimary = [...desktopLinks].sort((a, b) => (priority.includes(a.href) ? priority.indexOf(a.href) : 4) - (priority.includes(b.href) ? priority.indexOf(b.href) : 4)).slice(0,4);
+  const mobileSecondary = desktopLinks.filter((link) => !mobilePrimary.includes(link));
   const secondaryActive = mobileSecondary.some((l) => isActive(l.href));
 
   return (
@@ -159,7 +162,7 @@ export function AppNav({
             </span>
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
-              <p className="text-xs text-slate-500">{role === "owner" ? "Egasi" : "Guruh xodimi"}</p>
+              <p className="text-xs text-slate-500">{access.role_name}</p>
             </div>
           </div>
           <form action={signOutAction}>
@@ -180,7 +183,7 @@ export function AppNav({
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold text-white shadow-sm shadow-indigo-600/25">B</span>
             <div className="leading-tight">
               <p className="text-sm font-bold text-slate-900">Bog&apos;cha CRM</p>
-              <p className="text-[11px] text-slate-500">{name} · {role === "owner" ? "Egasi" : "Guruh xodimi"}</p>
+              <p className="text-[11px] text-slate-500">{name} · {access.role_name}</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5">
@@ -256,7 +259,7 @@ export function AppNav({
         aria-label="Mobil menyu"
         className="fixed inset-x-3 bottom-3 z-40 rounded-2xl border border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_8px_30px_rgba(15,23,42,0.12)] backdrop-blur-xl md:hidden print:hidden"
       >
-        <div className={`mx-auto grid max-w-md ${role === "owner" ? "grid-cols-5" : "grid-cols-3"}`}>
+        <div className="mx-auto grid max-w-md" style={{ gridTemplateColumns: `repeat(${mobilePrimary.length + 1}, minmax(0,1fr))` }}>
           {mobilePrimary.map((l) => {
             const active = isActive(l.href);
             return (
@@ -275,7 +278,7 @@ export function AppNav({
               </Link>
             );
           })}
-          {role === "owner" ? (
+          {mobileSecondary.length > 0 ? (
             <button
               type="button"
               onClick={() => setMoreOpen((v) => !v)}

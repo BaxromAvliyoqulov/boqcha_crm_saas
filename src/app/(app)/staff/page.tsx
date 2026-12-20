@@ -2,26 +2,27 @@ import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { CreateModal } from "@/components/create-modal";
 import { PasswordInput } from "@/components/password-input";
-import { requireOwner } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { listGroups } from "@/lib/data";
 import { listEmployees, type Employee } from "@/lib/expense-management";
 import { money } from "@/lib/format";
-import { listEmployeePositions, listStaffAccounts, listStaffGroupLinks, type EmployeePosition } from "@/lib/staff";
+import { listAccessRoles, listEmployeePositions, listStaffAccounts, listStaffGroupLinks, type EmployeePosition } from "@/lib/staff";
 import { EmployeeForm } from "../expenses/finance-forms";
 import { toggleEmployee } from "../expenses/actions";
 import { addPosition, removeStaffAccount, renamePosition, resetStaffPassword, togglePosition } from "./actions";
 import { StaffAccessForm } from "./access-form";
 
-function PositionSettings({ positions, employees }: { positions: EmployeePosition[]; employees: Employee[] }) {
+function PositionSettings({ positions, employees, canManage }: { positions: EmployeePosition[]; employees: Employee[]; canManage: boolean }) {
   return (
     <section className="card grid gap-4 p-4 sm:p-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div><h2>Lavozimlar katalogi</h2><p className="mt-1 text-sm text-slate-500">Bog&apos;changizdagi lavozimlarni yarating va boshqaring.</p></div>
-        <CreateModal triggerLabel="+ Yangi lavozim" title="Yangi lavozim">
+        {canManage && <CreateModal triggerLabel="+ Yangi lavozim" title="Yangi lavozim">
           <ActionForm action={addPosition} submit="Lavozimni qo'shish" className="grid gap-3" closeOnSuccess>
             <label className="label">Lavozim nomi<input className="input" name="name" required maxLength={80} placeholder="Masalan: Musiqa rahbari" /></label>
           </ActionForm>
-        </CreateModal>
+        </CreateModal>}
       </header>
       <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
         {positions.map((position) => {
@@ -32,7 +33,7 @@ function PositionSettings({ positions, employees }: { positions: EmployeePositio
                 <div className="min-w-0"><h3 className="break-words font-semibold text-slate-900">{position.name}</h3><p className="mt-1 text-xs text-slate-500">{count} nafar faol xodim</p></div>
                 <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${position.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{position.active ? "Faol" : "Arxiv"}</span>
               </div>
-              <div className="flex flex-wrap gap-2">
+              {canManage && <div className="flex flex-wrap gap-2">
                 <CreateModal triggerLabel="Tahrirlash" title="Lavozim nomini tahrirlash" buttonClass="btn-light px-2.5 py-1.5 text-xs">
                   <ActionForm action={renamePosition.bind(null, position.id)} submit="Saqlash" className="grid gap-3" closeOnSuccess>
                     <label className="label">Lavozim nomi<input className="input" name="name" required defaultValue={position.name} maxLength={80} /></label>
@@ -40,7 +41,7 @@ function PositionSettings({ positions, employees }: { positions: EmployeePositio
                 </CreateModal>
                 <ActionForm action={togglePosition.bind(null, position.id, !position.active)} submit={position.active ? "Arxivlash" : "Faollashtirish"}
                   confirm={position.active ? "Lavozim yangi tanlovlardan yashiriladi, avval biriktirilgan xodimlarda saqlanadi." : undefined} className="inline" buttonClass="btn-light px-2.5 py-1.5 text-xs" />
-              </div>
+              </div>}
             </article>
           );
         })}
@@ -63,20 +64,23 @@ function SummaryCard({ label, value, tone = "slate" }: { label: string; value: s
 }
 
 export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
-  const { supabase } = await requireOwner();
+  const { supabase, access, profile } = await requirePermission("staff.view");
+  const canManage = hasPermission(access,"staff.manage");
+  const owner = profile.role === "owner";
   const params = await searchParams;
   const tab = params.tab === "positions" ? "positions" : "employees";
   const q = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";
   const positionId = typeof params.position === "string" ? params.position : "";
   const status = params.status === "archived" || params.status === "all" ? params.status : "active";
-  const [employees, positions, accounts, groups, links] = await Promise.all([
+  const [employees, positions, accounts, groups, links, roles] = await Promise.all([
     listEmployees(supabase), listEmployeePositions(supabase), listStaffAccounts(supabase),
-    listGroups(supabase), listStaffGroupLinks(supabase),
+    listGroups(supabase), listStaffGroupLinks(supabase), listAccessRoles(supabase),
   ]);
+  const roleById = new Map(roles.map((role) => [role.id, role]));
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const active = employees.filter((e) => e.active);
   const accountEnabled = active.filter((e) => e.profile_id && accountById.get(e.profile_id)?.access_enabled);
-  const unassigned = accountEnabled.filter((e) => !links.some((link) => link.profile_id === e.profile_id)).length;
+  const unassigned = accountEnabled.filter((e) => roleById.get(accountById.get(e.profile_id!)?.access_role_id ?? "")?.group_scope !== "all" && !links.some((link) => link.profile_id === e.profile_id)).length;
   const visible = employees.filter((e) => {
     const account = e.profile_id ? accountById.get(e.profile_id) : undefined;
     const match = !q || [e.full_name, e.position, account?.login ?? ""].some((value) => value.toLowerCase().includes(q));
@@ -89,8 +93,9 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 pb-4">
         <div><h1>Xodimlar</h1><p className="mt-0.5 text-sm text-slate-500">Xodimlar, lavozimlar, kirish huquqlari va maosh</p></div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/expenses?tab=salary" className="btn-light">Maosh hisob-kitobi</Link>
-          {activePositions.length > 0 && <CreateModal triggerLabel="+ Yangi xodim" title="Yangi xodim" subtitle="Lavozim va maoshni belgilang. Kirish huquqi xodim kartasidan sozlanadi.">
+          {hasPermission(access,"expenses.view") && <Link href="/expenses?tab=salary" className="btn-light">Maosh hisob-kitobi</Link>}
+          {owner && <Link href="/roles" className="btn-light">Rollar va ruxsatlar</Link>}
+          {canManage && activePositions.length > 0 && <CreateModal triggerLabel="+ Yangi xodim" title="Yangi xodim" subtitle="Lavozim va maoshni belgilang. Kirish huquqi xodim kartasidan sozlanadi.">
             <EmployeeForm positions={positions} />
           </CreateModal>}
         </div>
@@ -101,7 +106,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
         <Link href="/staff?tab=positions" aria-current={tab === "positions" ? "page" : undefined} className={`rounded-xl px-4 py-2 text-sm font-semibold ${tab === "positions" ? "bg-indigo-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}>Lavozimlar</Link>
       </nav>
 
-      {tab === "positions" ? <PositionSettings positions={positions} employees={employees} /> : <>
+      {tab === "positions" ? <PositionSettings positions={positions} employees={employees} canManage={canManage} /> : <>
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <SummaryCard label="Faol xodimlar" value={`${active.length} nafar`} tone="indigo" />
           <SummaryCard label="Tizimga kiradiganlar" value={`${accountEnabled.length} nafar`} tone="emerald" />
@@ -130,9 +135,10 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
                 const account = employee.profile_id ? accountById.get(employee.profile_id) : undefined;
                 const assigned = links.filter((l) => l.profile_id === employee.profile_id).map((l) => l.group_id);
                 const groupNames = groups.filter((g) => assigned.includes(g.id)).map((g) => g.name);
-                const enabled = !!account?.access_enabled && employee.active;
+                const assignedRole = account?.access_role_id ? roleById.get(account.access_role_id) : undefined;
+                const enabled = !!account?.access_enabled && employee.active && !!assignedRole?.active;
                 const roleLabel = !enabled ? account ? "Kirish bloklangan" : "Kirish huquqi yo'q"
-                  : account?.can_take_payments ? "Guruh xodimi + to'lov" : "Guruh xodimi";
+                  : assignedRole?.name ?? "Rol belgilanmagan";
                 return <article key={employee.id} className="flex min-w-0 flex-col gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <header className="flex items-start gap-3">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-lg font-bold text-indigo-700">{employee.full_name.slice(0, 1).toUpperCase()}</span>
@@ -149,22 +155,22 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
                   <div className="grid gap-1.5 border-b border-slate-100 pb-3">
                     <span className={`w-fit rounded-full px-2 py-1 text-xs font-semibold ${enabled ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-600"}`}>{roleLabel}</span>
                     {account && <p className="break-words text-sm text-slate-500">@{account.login}</p>}
-                    {account && <p className={`break-words text-xs ${enabled && !groupNames.length ? "font-medium text-amber-700" : "text-slate-500"}`}>{groupNames.length ? groupNames.join(", ") : "Guruh biriktirilmagan"}</p>}
+                    {account && <p className={`break-words text-xs ${enabled && !groupNames.length ? "font-medium text-amber-700" : "text-slate-500"}`}>{assignedRole?.group_scope === "all" ? "Barcha guruhlar" : groupNames.length ? groupNames.join(", ") : "Guruh biriktirilmagan"}</p>}
                   </div>
                   <div className="mt-auto grid grid-cols-2 gap-2">
-                    <CreateModal triggerLabel="Tahrirlash" title={employee.full_name} buttonClass="btn-light px-2.5 text-xs"><EmployeeForm employee={employee} positions={positions} /></CreateModal>
-                    {employee.active ? <CreateModal triggerLabel={account ? "Rol va ruxsat" : "Rol berish"} title={`${employee.full_name} — kirish huquqlari`} buttonClass="btn px-2.5 text-xs">
-                      <StaffAccessForm employee={employee} account={account} groups={groups} assigned={assigned} />
-                    </CreateModal> : <span className="rounded-xl bg-slate-50 p-2 text-center text-xs text-slate-500">Kirish huquqi o&apos;chiq</span>}
-                    {account && <CreateModal triggerLabel="Parolni yangilash" title={`${employee.full_name} — yangi parol`} buttonClass="btn-light px-2.5 text-xs">
+                    {canManage && <CreateModal triggerLabel="Tahrirlash" title={employee.full_name} buttonClass="btn-light px-2.5 text-xs"><EmployeeForm employee={employee} positions={positions} /></CreateModal>}
+                    {owner && (employee.active ? <CreateModal triggerLabel={account ? "Rol va ruxsat" : "Rol berish"} title={`${employee.full_name} — kirish huquqlari`} buttonClass="btn px-2.5 text-xs">
+                      <StaffAccessForm employee={employee} account={account} groups={groups} assigned={assigned} roles={roles} />
+                    </CreateModal> : <span className="rounded-xl bg-slate-50 p-2 text-center text-xs text-slate-500">Kirish huquqi o&apos;chiq</span>)}
+                    {owner && account && <CreateModal triggerLabel="Parolni yangilash" title={`${employee.full_name} — yangi parol`} buttonClass="btn-light px-2.5 text-xs">
                       <ActionForm action={resetStaffPassword.bind(null, employee.id)} submit="Parolni saqlash" className="grid gap-3" closeOnSuccess>
                         <label className="label">Yangi parol<PasswordInput name="password" autoComplete="new-password" minLength={8} required /></label>
                       </ActionForm>
                     </CreateModal>}
-                    <ActionForm action={toggleEmployee.bind(null, employee.id, !employee.active)} submit={employee.active ? "Arxivlash" : "Faollashtirish"}
+                    {canManage && <ActionForm action={toggleEmployee.bind(null, employee.id, !employee.active)} submit={employee.active ? "Arxivlash" : "Faollashtirish"}
                       confirm={employee.active ? "Xodim arxivlanadi, kirishi bloklanadi va keyingi oylarda maosh hisoblanmaydi. Tarix saqlanadi." : undefined}
-                      className="grid" buttonClass="btn-light px-2.5 text-xs" />
-                    {account && <ActionForm action={removeStaffAccount.bind(null, employee.id)} submit="Kirish hisobini o'chirish"
+                      className="grid" buttonClass="btn-light px-2.5 text-xs" />}
+                    {owner && account && <ActionForm action={removeStaffAccount.bind(null, employee.id)} submit="Kirish hisobini o'chirish"
                       confirm="Xodimning login hisobi o'chirilsinmi? Xodim, maosh va to'lov tarixi saqlanadi."
                       className="col-span-2 grid" buttonClass="btn-danger px-2.5 text-xs" />}
                   </div>

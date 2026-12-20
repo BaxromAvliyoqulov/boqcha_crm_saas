@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AttendanceChart, CashflowDonut, type DayStat } from "@/components/dashboard-charts";
-import { requireOwner } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { hasPermission, type Permission } from "@/lib/permissions";
 import { activeWorkWeek, dayInfo } from "@/lib/calendar";
 import { date, money, today } from "@/lib/format";
 import { monthReport } from "@/lib/report";
@@ -43,7 +44,9 @@ const QUICK_ACTIONS: { href: string; label: string; short: string; kind: "child"
 ];
 
 export default async function Dashboard() {
-  const { supabase, profile } = await requireOwner();
+  const { supabase, profile, access } = await requirePermission("dashboard.view");
+  const can = (permission: Permission) => hasPermission(access, permission);
+  const quickActions = QUICK_ACTIONS.filter(({ kind }) => can(({ child: "children.create", scan: "attendance.manage", expense: "expenses.add", report: "reports.view" } as const)[kind]));
   const now = today();
   const { dates: workDates, isNextWeek } = activeWorkWeek();
   const weekLabel = isNextWeek ? "Keyingi hafta" : "Joriy hafta";
@@ -146,7 +149,7 @@ export default async function Dashboard() {
             <h1 className="text-xl">Salom, {profile.full_name}</h1>
             <p className="text-xs text-slate-500">{date(now)} · Bugungi holat</p>
           </div>
-          <Link href="/attendance" className="btn px-3.5 py-2 text-xs">Davomat</Link>
+          {can("attendance.view") && <Link href="/attendance" className="btn px-3.5 py-2 text-xs">Davomat</Link>}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -175,7 +178,7 @@ export default async function Dashboard() {
               <p className="text-xs font-medium text-slate-500">Sof qoldiq (shu oy)</p>
               <p className={`mt-0.5 text-lg font-bold tabular-nums ${netBalance > 0 ? "text-emerald-700" : netBalance < 0 ? "text-red-700" : "text-slate-900"}`}>{money(netBalance)}</p>
             </div>
-            <Link href="/reports" className="rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700">Hisobot →</Link>
+            {can("reports.view") && <Link href="/reports" className="rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700">Hisobot →</Link>}
           </div>
           <div className="mt-3 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
             {totalCashflow > 0 && (
@@ -188,7 +191,7 @@ export default async function Dashboard() {
         </div>
 
         <div className="grid grid-cols-4 gap-2">
-          {QUICK_ACTIONS.map((a) => (
+          {quickActions.map((a) => (
             <Link key={a.href} href={a.href} className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border px-1 text-[11px] font-semibold shadow-xs transition active:scale-95 ${a.style}`}>
               <ActionIcon kind={a.kind} />
               <span>{a.short}</span>
@@ -201,7 +204,7 @@ export default async function Dashboard() {
         <section className="card">
           <div className="mb-2 flex items-center justify-between">
             <h2>Guruhlar ({groupStats.length})</h2>
-            <Link href="/groups" className="text-xs font-medium text-indigo-600">Barchasi →</Link>
+            {can("groups.view") && <Link href="/groups" className="text-xs font-medium text-indigo-600">Barchasi →</Link>}
           </div>
           <div className="grid max-h-[260px] gap-2 overflow-y-auto pr-0.5">
             {groupStats.map((g) => {
@@ -225,7 +228,7 @@ export default async function Dashboard() {
         <section className="card">
           <div className="mb-2 flex items-center justify-between">
             <h2>Qarzdorlar ({debtors.length})</h2>
-            <Link href="/reports" className="text-xs font-medium text-indigo-600">Hisobot →</Link>
+            {can("reports.view") && <Link href="/reports" className="text-xs font-medium text-indigo-600">Hisobot →</Link>}
           </div>
           <div className="max-h-[300px] overflow-y-auto">
             {visibleDebtors.map((r) => (
@@ -261,8 +264,8 @@ export default async function Dashboard() {
             <p className="mt-0.5 text-sm text-slate-500">{date(now)} · {groupStats.length} ta guruh · {active} ta faol bola</p>
           </div>
           <div className="flex items-center gap-2.5">
-            <Link href="/children/new" className="btn-light">+ Yangi bola</Link>
-            <Link href="/attendance" className="btn">Davomat olish</Link>
+            {can("children.create") && <Link href="/children/new" className="btn-light">+ Yangi bola</Link>}
+            {can("attendance.view") && <Link href="/attendance" className="btn">Davomat olish</Link>}
           </div>
         </header>
 
@@ -304,7 +307,7 @@ export default async function Dashboard() {
                   <h2>Guruhlar davomati</h2>
                   <p className="text-xs text-slate-500">{groupStats.length} ta faol guruh bo&apos;yicha bugungi holat</p>
                 </div>
-                <Link href="/groups" className="btn-light px-3 py-1.5 text-xs">Barcha guruhlar →</Link>
+                {can("groups.view") && <Link href="/groups" className="btn-light px-3 py-1.5 text-xs">Barcha guruhlar →</Link>}
               </div>
               {groupStats.length > 0 ? (
                 <div className="grid max-h-[340px] grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3 overflow-y-auto pr-1">
@@ -340,7 +343,7 @@ export default async function Dashboard() {
               ) : (
                 <div className="flex items-center justify-between rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-5 text-sm text-slate-500">
                   <span>Hali guruh yoki faol bola qo&apos;shilmagan.</span>
-                  <Link href="/groups" className="font-semibold text-indigo-600 hover:underline">Guruh qo&apos;shish →</Link>
+                  {can("groups.view") && <Link href="/groups" className="font-semibold text-indigo-600 hover:underline">Guruh qo&apos;shish →</Link>}
                 </div>
               )}
             </section>
@@ -352,7 +355,7 @@ export default async function Dashboard() {
                   <h2>Qarzdorlar ({debtors.length})</h2>
                   <p className="text-xs text-slate-500">Eng katta qarzlar yuqorida ko&apos;rsatiladi</p>
                 </div>
-                <Link href="/reports" className="text-xs font-semibold text-indigo-600 hover:underline">To&apos;liq hisobot →</Link>
+                {can("reports.view") && <Link href="/reports" className="text-xs font-semibold text-indigo-600 hover:underline">To&apos;liq hisobot →</Link>}
               </div>
               {debtors.length > 0 ? (
                 <>
@@ -435,7 +438,7 @@ export default async function Dashboard() {
             <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <h2 className="mb-3">Tezkor amallar</h2>
               <div className="grid grid-cols-2 gap-2.5">
-                {QUICK_ACTIONS.map((a) => (
+                {quickActions.map((a) => (
                   <Link
                     key={a.href}
                     href={a.href}
@@ -460,7 +463,7 @@ export default async function Dashboard() {
             <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <div className="mb-2 flex items-center justify-between">
                 <h2>So&apos;nggi to&apos;lovlar</h2>
-                <Link href="/children" className="text-xs font-semibold text-indigo-600 hover:underline">Bolalar →</Link>
+                {can("children.view") && <Link href="/children" className="text-xs font-semibold text-indigo-600 hover:underline">Bolalar →</Link>}
               </div>
               {recentPayments.length > 0 ? (
                 <div className="max-h-[280px] overflow-y-auto">
@@ -490,7 +493,7 @@ export default async function Dashboard() {
             <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <div className="mb-3 flex items-center justify-between">
                 <h2>Xarajatlar tarkibi</h2>
-                <Link href="/expenses" className="text-xs font-semibold text-indigo-600 hover:underline">Barchasi →</Link>
+                {can("expenses.view") && <Link href="/expenses" className="text-xs font-semibold text-indigo-600 hover:underline">Barchasi →</Link>}
               </div>
               {report.byCategory.length > 0 ? (
                 <div className="grid max-h-[240px] gap-2.5 overflow-y-auto pr-1">

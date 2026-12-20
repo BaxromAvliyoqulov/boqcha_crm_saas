@@ -3,22 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { dbError, text, type ActionState } from "@/lib/action";
-import { getSession, requireOwner } from "@/lib/auth";
+import { getSession, requirePermission } from "@/lib/auth";
 import { parseFaceInput } from "@/lib/face/parse";
 import { cleanName, money, normalizeUzPhone, parseAmount } from "@/lib/format";
-import { createAdmin } from "@/lib/supabase/server";
+import { hasPermission } from "@/lib/permissions";
 
-const OPENING_DEBT_PERIOD = "1970-01-01";
-
-async function saveOpeningDebt(childId: string, amount: number) {
-  const admin = createAdmin();
-  if (amount > 0) {
-    return admin.from("charges").upsert({ child_id: childId, period: OPENING_DEBT_PERIOD, amount }, { onConflict: "child_id,period" });
-  }
-  return admin.from("charges").delete().eq("child_id", childId).eq("period", OPENING_DEBT_PERIOD);
-}
 
 type Db = Awaited<ReturnType<typeof getSession>>["supabase"];
+
+const saveOpeningDebt = (db: Db, child: string, amount: number) => db.rpc("set_opening_debt", { child, amount });
 
 function readFace(data: FormData) {
   const face = parseFaceInput(text(data, "photo"), text(data, "embeddings"));
@@ -42,7 +35,7 @@ async function saveFace(db: Db, orgId: string, childId: string, face: { jpeg: st
 }
 
 export async function createChild(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, profile } = await getSession();
+  const { supabase, profile, access } = await requirePermission("children.create");
   const first_name = cleanName(text(data, "first_name"));
   const last_name = cleanName(text(data, "last_name"));
   const phone = normalizeUzPhone(text(data, "phone"));
@@ -54,9 +47,10 @@ export async function createChild(_: ActionState, data: FormData): Promise<Actio
   if (!group_id) return { error: "Guruhni tanlang." };
   if (monthly_fee === null) return { error: "Badal faqat raqam bo'lsin." };
   if (opening_debt === null) return { error: "Eski qarz faqat raqam bo'lsin." };
-  if (opening_debt > 0 && profile.role !== "owner") return { error: "Eski qarzni faqat egasi kirita oladi." };
+  if (opening_debt > 0 && !hasPermission(access,"children.manage")) return { error: "Eski qarzni kiritish huquqi yo'q." };
   const { face, error: faceError } = readFace(data);
   if (faceError) return { error: faceError };
+  if (face && !hasPermission(access,"children.face")) return { error: "Rasm saqlash huquqi yo'q." };
 
   const id = crypto.randomUUID();
   const { error } = await supabase
@@ -64,7 +58,7 @@ export async function createChild(_: ActionState, data: FormData): Promise<Actio
     .insert({ id, org_id: profile.org_id, group_id, first_name, last_name, phone, monthly_fee });
   if (error) return dbError(error);
   if (opening_debt > 0) {
-    const debtRes = await saveOpeningDebt(id, opening_debt);
+    const debtRes = await saveOpeningDebt(supabase, id, opening_debt);
     if (debtRes.error) return dbError(debtRes.error);
   }
 
@@ -74,7 +68,7 @@ export async function createChild(_: ActionState, data: FormData): Promise<Actio
 }
 
 export async function updateFace(childId: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, profile } = await getSession();
+  const { supabase, profile } = await requirePermission("children.face");
   const { face, error } = readFace(data);
   if (error) return { error };
   if (!face) return { error: "Avval suratga oling." };
@@ -87,7 +81,7 @@ export async function updateFace(childId: string, _: ActionState, data: FormData
 }
 
 export async function updateChild(childId: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("children.manage");
   const monthly_fee = parseAmount(text(data, "monthly_fee"));
   const opening_debt = parseAmount(text(data, "opening_debt") || "0");
   const first_name = cleanName(text(data, "first_name"));
@@ -100,16 +94,17 @@ export async function updateChild(childId: string, _: ActionState, data: FormDat
     return { error: "Maydonlarni to'g'ri to'ldiring." };
   }
   const values = { first_name, last_name, phone, group_id };
-  const { error } = await supabase.from("children").update({ ...values, monthly_fee }).eq("id", childId);
+  const { data: saved, error } = await supabase.from("children").update({ ...values, monthly_fee }).eq("id", childId).select("id").maybeSingle();
   if (error) return dbError(error);
-  const debtRes = await saveOpeningDebt(childId, opening_debt);
+  if (!saved) return { error: "Bola topilmadi yoki ruxsat yo'q." };
+  const debtRes = await saveOpeningDebt(supabase, childId, opening_debt);
   if (debtRes.error) return dbError(debtRes.error);
   revalidatePath(`/children/${childId}`);
   return { ok: "Saqlandi." };
 }
 
 export async function setStatus(childId: string, status: "active" | "left"): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("children.manage");
   const { error } = await supabase.from("children").update({ status }).eq("id", childId);
   if (error) return dbError(error);
   revalidatePath(`/children/${childId}`);
@@ -117,7 +112,7 @@ export async function setStatus(childId: string, status: "active" | "left"): Pro
 }
 
 export async function addPayment(childId: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await getSession();
+  const { supabase } = await requirePermission("payments.receive");
   const amount = parseAmount(text(data, "amount"));
   if (!amount) return { error: "Summani kiriting." };
   const { error } = await supabase.from("payments").insert({ child_id: childId, amount, note: text(data, "note") });
@@ -127,8 +122,8 @@ export async function addPayment(childId: string, _: ActionState, data: FormData
 }
 
 export async function deletePayment(childId: string, paymentId: string): Promise<ActionState> {
-  const { supabase } = await requireOwner();
-  const { error } = await supabase.from("payments").delete().eq("id", paymentId);
+  const { supabase } = await requirePermission("payments.delete");
+  const { error } = await supabase.from("payments").delete().eq("id", paymentId).eq("child_id", childId);
   if (error) return dbError(error);
   revalidatePath(`/children/${childId}`);
   return null;

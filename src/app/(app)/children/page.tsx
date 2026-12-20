@@ -1,4 +1,5 @@
-import { getSession } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { fetchAll, getBalances, listChildren, listGroups, photoUrls } from "@/lib/data";
 import { time, today } from "@/lib/format";
 import { ChildrenList, type ChildRow } from "./children-list";
@@ -10,7 +11,7 @@ export default async function ChildrenPage({ searchParams }: PageProps<"/childre
   const show = String(params.show ?? "active");
   const initialFilter = show === "left" || show === "debt" || show === "no_face" ? show : "active";
 
-  const { supabase } = await getSession();
+  const { supabase, access } = await requirePermission("children.view");
   const day = today();
   const [all, groups, balances, faceRows, todayMarks] = await Promise.all([
     listChildren(supabase),
@@ -49,6 +50,7 @@ export default async function ChildrenPage({ searchParams }: PageProps<"/childre
   return (
     <ChildrenList
       rows={rows}
+      canCreate={hasPermission(access, "children.create")}
       groups={groups}
       initialFilter={initialFilter}
       initialGroup={group}

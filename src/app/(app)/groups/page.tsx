@@ -1,26 +1,26 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { CreateModal } from "@/components/create-modal";
-import { requireOwner } from "@/lib/auth";
-import { fetchAll, listChildren, listGroups } from "@/lib/data";
+import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
+import { fetchAll, listGroups } from "@/lib/data";
 import { listStaffGroupLinks } from "@/lib/staff";
 import { createGroup, deleteGroup, saveGroup } from "./actions";
 
 export default async function GroupsPage() {
-  const { supabase } = await requireOwner();
-  const [groups, children, teachers, links] = await Promise.all([
+  const { supabase, access } = await requirePermission("groups.view");
+  const canManage = hasPermission(access, "groups.manage");
+  const [groups, counts, teachers, links] = await Promise.all([
     listGroups(supabase),
-    listChildren(supabase),
+    supabase.rpc("group_child_counts"),
     fetchAll<{ id: string; full_name: string; access_enabled: boolean }>((a, b) => supabase.from("profiles").select("id,full_name,access_enabled").eq("role", "teacher").order("full_name").order("id").range(a, b)),
     listStaffGroupLinks(supabase),
   ]);
 
   const enabledIds = new Set(teachers.filter((t) => t.access_enabled).map((t) => t.id));
-  const activeChildren = children.filter((c) => c.status === "active");
-  const childCountByGroup = new Map<string, number>();
-  for (const c of activeChildren) {
-    childCountByGroup.set(c.group_id, (childCountByGroup.get(c.group_id) ?? 0) + 1);
-  }
+  if (counts.error) throw new Error(counts.error.message);
+  const childCountByGroup = new Map<string, number>((counts.data ?? []).map((c: { group_id: string; child_count: number }) => [c.group_id, Number(c.child_count)]));
+  const activeChildrenCount = [...childCountByGroup.values()].reduce((sum, count) => sum + count, 0);
   const totalAssignedTeachers = new Set(links.filter((l) => enabledIds.has(l.profile_id)).map((l) => l.profile_id)).size;
 
   return (
@@ -34,8 +34,8 @@ export default async function GroupsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/staff" className="btn-light">+ Xodim</Link>
-          <CreateModal
+          {hasPermission(access, "staff.view") && <Link href="/staff" className="btn-light">Xodimlar</Link>}
+          {canManage && <CreateModal
             triggerLabel="+ Yangi guruh"
             title="Yangi guruh yaratish"
             subtitle="Guruh nomini kiriting — keyin xodim biriktirish mumkin"
@@ -46,7 +46,7 @@ export default async function GroupsPage() {
                 <input className="input" name="name" placeholder="Masalan: Kichik guruh (Quyoshcha)" required />
               </label>
             </ActionForm>
-          </CreateModal>
+          </CreateModal>}
         </div>
       </header>
 
@@ -102,7 +102,7 @@ export default async function GroupsPage() {
           </span>
           <div className="relative z-10 mt-3">
             <p className="text-xs font-semibold text-emerald-600">Faol bolalar</p>
-            <p className="text-xl font-bold text-slate-900 tabular-nums sm:text-2xl">{activeChildren.length}</p>
+            <p className="text-xl font-bold text-slate-900 tabular-nums sm:text-2xl">{activeChildrenCount}</p>
           </div>
         </div>
 
@@ -158,12 +158,12 @@ export default async function GroupsPage() {
                       </span>
                     </div>
                   </div>
-                  <Link href={`/children?group=${g.id}`} className="text-xs font-semibold text-indigo-600 hover:underline">
+                  {hasPermission(access, "children.view") && <Link href={`/children?group=${g.id}`} className="text-xs font-semibold text-indigo-600 hover:underline">
                     Bolalar →
-                  </Link>
+                  </Link>}
                 </div>
 
-                <ActionForm action={saveGroup.bind(null, g.id)} submit="Saqlash" className="grid gap-3">
+                {canManage ? <><ActionForm action={saveGroup.bind(null, g.id)} submit="Saqlash" className="grid gap-3">
                   <label className="label">
                     Guruh nomi
                     <input className="input" name="name" defaultValue={g.name} required />
@@ -203,7 +203,7 @@ export default async function GroupsPage() {
                   confirm={`"${g.name}" guruhi o'chirilsinmi?`}
                   className="border-t border-slate-100 pt-3"
                   buttonClass="btn-danger w-full"
-                />
+                /></> : <p className="text-sm text-slate-500">{teachers.filter((t) => links.some((l) => l.group_id === g.id && l.profile_id === t.id)).map((t) => t.full_name).join(", ") || "Xodim biriktirilmagan"}</p>}
               </section>
             );
           })}
@@ -211,7 +211,7 @@ export default async function GroupsPage() {
       ) : (
         <div className="card grid justify-items-center gap-2 py-10 text-center">
           <p className="text-sm font-medium text-slate-600">Hali birorta guruh yaratilmagan.</p>
-          <p className="text-xs text-slate-400">Yuqoridagi maydondan birinchi guruhni qo&apos;shing.</p>
+          {canManage && <p className="text-xs text-slate-400">Yuqoridagi maydondan birinchi guruhni qo&apos;shing.</p>}
         </div>
       )}
     </div>

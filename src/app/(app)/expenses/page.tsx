@@ -2,7 +2,8 @@ import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { ActionForm } from "@/components/action-form";
 import { CreateModal } from "@/components/create-modal";
-import { requireOwner } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { fetchAll } from "@/lib/data";
 import { listExpenseCategories, listExpenseDues, listRecurringExpenses, type Expense, type ExpenseCategory, type ExpenseDue } from "@/lib/expense-management";
 import { date, money, monthRange, today } from "@/lib/format";
@@ -31,7 +32,7 @@ function Stat({ label, amount, tone = "slate" }: { label: string; amount: number
   );
 }
 
-function DueTable({ dues, kind }: { dues: ExpenseDue[]; kind: "salary" | "recurring" }) {
+function DueTable({ dues, kind, canSettle, canViewStaff }: { dues: ExpenseDue[]; kind: "salary" | "recurring"; canSettle: boolean; canViewStaff: boolean }) {
   const outstanding = dues.filter((d) => d.remaining > 0);
   return (
     <section className="card grid gap-4 p-4">
@@ -40,7 +41,7 @@ function DueTable({ dues, kind }: { dues: ExpenseDue[]; kind: "salary" | "recurr
           <h2>{kind === "salary" ? "Oylik maosh hisob-kitobi" : "Shu oygi doimiy to'lovlar"}</h2>
           <p className="mt-1 text-xs text-slate-500">Qisman to&apos;lov va avanslar qoldiqdan avtomatik ayriladi.</p>
         </div>
-        {kind === "salary" && <Link href="/staff" className="btn-light text-xs">Xodimlarni boshqarish</Link>}
+        {canViewStaff && kind === "salary" && <Link href="/staff" className="btn-light text-xs">Xodimlarni boshqarish</Link>}
       </header>
       {dues.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 py-10 text-center">
@@ -50,7 +51,7 @@ function DueTable({ dues, kind }: { dues: ExpenseDue[]; kind: "salary" | "recurr
       ) : (
         <div className="overflow-x-auto">
           <table className="table min-w-[690px]">
-            <thead><tr><th>{kind === "salary" ? "Xodim" : "To'lov"}</th><th>Muddat</th><th>Hisoblangan</th><th>Berilgan</th><th>Qoldiq</th><th>Holat</th><th>Amal</th></tr></thead>
+            <thead><tr><th>{kind === "salary" ? "Xodim" : "To'lov"}</th><th>Muddat</th><th>Hisoblangan</th><th>Berilgan</th><th>Qoldiq</th><th>Holat</th>{canSettle && <th>Amal</th>}</tr></thead>
             <tbody>{dues.map((due) => {
               const settled = due.remaining === 0;
               const late = !settled && due.due_on < today();
@@ -64,17 +65,17 @@ function DueTable({ dues, kind }: { dues: ExpenseDue[]; kind: "salary" | "recurr
                   <td><span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${settled ? "bg-emerald-50 text-emerald-700" : late ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>
                     {settled ? "To'langan" : late ? "Muddati o'tgan" : due.paid ? "Qisman" : "Kutilmoqda"}
                   </span></td>
-                  <td><div className="flex flex-wrap items-center gap-1">
+                  {canSettle && <td><div className="flex flex-wrap items-center gap-1">
                     {!settled && <PayDueModal due={due} />}
                     <AdjustDueModal due={due} />
-                  </div></td>
+                  </div></td>}
                 </tr>
               );
             })}</tbody>
           </table>
         </div>
       )}
-      {outstanding.length > 0 && (
+      {canSettle && outstanding.length > 0 && (
         <CreateModal triggerLabel={kind === "salary" ? "Bir nechta maoshni to'lash" : "Bir nechta to'lovni yopish"} title="To'lovlarni belgilash" subtitle="Tanlangan yozuvlarning qolgan summasi to'liqligicha to'lanadi." buttonClass="btn-light w-fit">
           <ActionForm action={payDues} submit="Belgilanganlarni to'lash" closeOnSuccess className="grid gap-3" confirm="Tanlangan qoldiqlar xarajatlarga yozilsinmi?">
             <input type="hidden" name="request_id" value={randomUUID()} />
@@ -93,16 +94,16 @@ function DueTable({ dues, kind }: { dues: ExpenseDue[]; kind: "salary" | "recurr
   );
 }
 
-function CategorySettings({ categories }: { categories: ExpenseCategory[] }) {
+function CategorySettings({ categories, canManage }: { categories: ExpenseCategory[]; canManage: boolean }) {
   return (
     <section className="card grid gap-4 p-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div><h2>Xarajat toifalari</h2><p className="mt-1 text-sm text-slate-500">Bog&apos;changiz uchun kerakli turlarni sozlang.</p></div>
-        <CreateModal triggerLabel="+ Toifa" title="Yangi xarajat toifasi">
+        {canManage && <CreateModal triggerLabel="+ Toifa" title="Yangi xarajat toifasi">
           <ActionForm action={addCategory} submit="Toifani qo'shish" className="grid gap-3" closeOnSuccess>
             <label className="label">Toifa nomi<input className="input" name="name" required maxLength={80} placeholder="Masalan: Dori-darmon" /></label>
           </ActionForm>
-        </CreateModal>
+        </CreateModal>}
       </header>
       <div className="grid gap-2 sm:grid-cols-2">
         {categories.map((category) => (
@@ -111,7 +112,7 @@ function CategorySettings({ categories }: { categories: ExpenseCategory[] }) {
               <p className="font-semibold break-words text-slate-900">{category.name}</p>
               <p className="text-xs text-slate-500">{category.kind === "salary" ? "Maosh toifasi" : category.active ? "Faol" : "Arxivlangan"}</p>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            {canManage && <div className="flex shrink-0 items-center gap-1">
               <CreateModal triggerLabel="Tahrirlash" title="Toifani tahrirlash" buttonClass="btn-light px-2.5 py-1.5 text-xs">
                 <ActionForm action={saveCategory.bind(null, category.id)} submit="Saqlash" closeOnSuccess className="grid gap-3">
                   <label className="label">Toifa nomi<input className="input" name="name" required defaultValue={category.name} maxLength={80} /></label>
@@ -121,7 +122,7 @@ function CategorySettings({ categories }: { categories: ExpenseCategory[] }) {
                 submit={category.active ? "Arxivlash" : "Faollashtirish"}
                 confirm={category.active ? "Toifa yangi xarajatlar ro'yxatidan yashirilsinmi? Tarix saqlanadi." : undefined}
                 className="inline" buttonClass="btn-light px-2.5 py-1.5 text-xs" />}
-            </div>
+            </div>}
           </div>
         ))}
       </div>
@@ -130,7 +131,12 @@ function CategorySettings({ categories }: { categories: ExpenseCategory[] }) {
 }
 
 export default async function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
-  const { supabase } = await requireOwner();
+  const { supabase, access } = await requirePermission("expenses.view");
+  const canAdd = hasPermission(access, "expenses.add");
+  const canDelete = hasPermission(access, "expenses.delete");
+  const canSettle = hasPermission(access, "expenses.settle");
+  const canManageRecurring = hasPermission(access, "expenses.recurring");
+  const canManageCategories = hasPermission(access, "expenses.categories");
   const params = await searchParams;
   const { month, start, end } = monthRange(typeof params.month === "string" ? params.month : undefined);
   const tab = tabs.some((t) => t.id === params.tab) ? String(params.tab) : "all";
@@ -164,7 +170,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
             <input className="input w-auto" type="month" name="month" defaultValue={month} aria-label="Oy" />
             <button className="btn-light">Ko&apos;rsatish</button>
           </form>
-          {activeCategories.length > 0 && <CreateModal triggerLabel="+ Yangi xarajat" title="Xarajat qo'shish"><ExpenseForm categories={activeCategories} /></CreateModal>}
+          {canAdd && activeCategories.length > 0 && <CreateModal triggerLabel="+ Yangi xarajat" title="Xarajat qo'shish"><ExpenseForm categories={activeCategories} /></CreateModal>}
         </div>
       </header>
       <nav aria-label="Xarajat bo'limlari" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
@@ -180,7 +186,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           <Stat label="Maosh qoldig'i" amount={salaryRemaining} tone="amber" />
           <Stat label="Doimiy to'lov qoldig'i" amount={recurringRemaining} tone="amber" />
         </section>
-        <section className="card grid gap-3 p-4">
+        {canAdd && <section className="card grid gap-3 p-4">
           <div className="flex items-center justify-between gap-2"><h2>Tez xarajat qo&apos;shish</h2><Link className="text-xs font-semibold text-indigo-600" href={`/expenses?month=${month}&tab=categories`}>Toifalarni sozlash</Link></div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {activeCategories.map((category) => <CreateModal key={category.id} triggerLabel={`+ ${category.name}`} title={category.name}
@@ -190,20 +196,20 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
             <Link href={`/expenses?month=${month}&tab=salary`} className="flex min-h-12 items-center rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700">{salaryCategory?.name ?? "Oylik maoshlar"} →</Link>
           </div>
           {activeCategories.length === 0 && <p className="text-sm text-slate-500">Yangi xarajat kiritish uchun avval toifa qo&apos;shing.</p>}
-        </section>
+        </section>}
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
           <section className="card grid gap-3 p-3 xl:col-span-8">
             <header className="flex items-center justify-between px-2"><h2>Xarajatlar tarixi</h2><span className="text-xs text-slate-500">{list.length} ta yozuv</span></header>
             {list.length > 0 ? <div className="overflow-x-auto"><table className="table min-w-[620px]">
-              <thead><tr><th>Sana</th><th>Toifa</th><th>Izoh</th><th className="text-right">Summa</th><th className="text-right">Amal</th></tr></thead>
+              <thead><tr><th>Sana</th><th>Toifa</th><th>Izoh</th><th className="text-right">Summa</th>{canDelete && <th className="text-right">Amal</th>}</tr></thead>
               <tbody>{list.map((e) => <tr key={e.id}>
                 <td className="tabular-nums whitespace-nowrap text-slate-500">{date(e.spent_on)}</td>
                 <td><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{e.category}</span></td>
                 <td className="max-w-[250px] break-words text-slate-600">{e.note || "—"}</td>
                 <td className="whitespace-nowrap text-right font-semibold tabular-nums">{money(e.amount)}</td>
-                <td className="text-right"><ActionForm action={deleteExpense.bind(null, e.id)} submit="O'chirish"
+                {canDelete && <td className="text-right"><ActionForm action={deleteExpense.bind(null, e.id)} submit="O'chirish"
                   confirm={e.due_id ? "To'lov bekor qilinsinmi? Qoldiq qayta tiklanadi." : "Xarajat o'chirilsinmi?"}
-                  className="inline-block" buttonClass="btn-danger px-2.5 py-1 text-xs" /></td>
+                  className="inline-block" buttonClass="btn-danger px-2.5 py-1 text-xs" /></td>}
               </tr>)}</tbody>
             </table></div> : <p className="py-8 text-center text-sm text-slate-500">Bu oyda xarajat kiritilmagan.</p>}
           </section>
@@ -226,28 +232,28 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           <Stat label="To'langan" amount={visibleDues.reduce((s, d) => s + d.paid, 0)} tone="emerald" />
           <Stat label="Qolgan summa" amount={visibleDues.reduce((s, d) => s + d.remaining, 0)} tone="amber" />
         </section>
-        <DueTable dues={visibleDues} kind={tab} />
+        <DueTable dues={visibleDues} kind={tab} canSettle={canSettle} canViewStaff={hasPermission(access, "staff.view")} />
       </>}
 
       {tab === "recurring" && <section className="card grid gap-4 p-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
           <div><h2>Doimiy to&apos;lovlar sozlamalari</h2><p className="mt-1 text-xs text-slate-500">Har oy takrorlanadigan to&apos;lovlar va ularning muddati.</p></div>
-          {activeCategories.length > 0 && <CreateModal triggerLabel="+ Doimiy to'lov" title="Yangi doimiy to'lov"><RecurringForm categories={categories} /></CreateModal>}
+          {canManageRecurring && activeCategories.length > 0 && <CreateModal triggerLabel="+ Doimiy to'lov" title="Yangi doimiy to'lov"><RecurringForm categories={categories} /></CreateModal>}
         </header>
         {plans.length === 0 ? <p className="rounded-xl border border-dashed border-slate-200 py-7 text-center text-sm text-slate-500">Hali doimiy to&apos;lov belgilanmagan.</p> : <div className="grid gap-3 md:grid-cols-2">
           {plans.map((plan) => <div key={plan.id} className="grid gap-3 rounded-xl border border-slate-200 p-4">
             <div className="flex items-start justify-between gap-2"><div><h3 className="font-semibold text-slate-900">{plan.name}</h3><p className="text-xs text-slate-500">{categories.find((c) => c.id === plan.category_id)?.name} · oyning {plan.due_day}-kuni</p></div><span className={`rounded-full px-2 py-1 text-xs font-semibold ${plan.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{plan.active ? "Faol" : "Arxiv"}</span></div>
             <p className="text-xl font-bold tabular-nums">{money(plan.monthly_amount)}</p>
-            <div className="flex flex-wrap gap-2">
+            {canManageRecurring && <div className="flex flex-wrap gap-2">
               <CreateModal triggerLabel="Tahrirlash" title={plan.name} buttonClass="btn-light text-xs"><RecurringForm categories={categories} plan={plan} /></CreateModal>
               <ActionForm action={toggleRecurring.bind(null, plan.id, !plan.active)} submit={plan.active ? "Arxivlash" : "Faollashtirish"}
                 confirm={plan.active ? "Keyingi oylar uchun to'lov hisoblanmasinmi? Oldingi hisoblar saqlanadi." : undefined} className="inline" buttonClass="btn-light text-xs" />
-            </div>
+            </div>}
           </div>)}
         </div>}
       </section>}
 
-      {tab === "categories" && <CategorySettings categories={categories} />}
+      {tab === "categories" && <CategorySettings categories={categories} canManage={canManageCategories} />}
     </div>
   );
 }

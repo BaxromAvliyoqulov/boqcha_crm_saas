@@ -9,7 +9,8 @@ import { MoneyInput } from "@/components/money-input";
 import { NameInput } from "@/components/name-input";
 import { PhoneInput } from "@/components/phone-input";
 import { PrintButton } from "@/components/print-button";
-import { getSession } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { fetchAll, getBalances, listGroups, photoUrls, type Child } from "@/lib/data";
 import { date, money, monthRange, today } from "@/lib/format";
 import { addPayment, deletePayment, setStatus, updateChild, updateFace } from "../actions";
@@ -17,11 +18,11 @@ import { addPayment, deletePayment, setStatus, updateChild, updateFace } from ".
 export default async function ChildPage({ params, searchParams }: PageProps<"/children/[id]">) {
   const { id } = await params;
   const { photo } = await searchParams;
-  const { supabase, profile } = await getSession();
+  const { supabase, access } = await requirePermission("children.view");
   const { data: child } = await supabase.from("children").select("*").eq("id", id).maybeSingle<Child>();
   if (!child) notFound();
 
-  const owner = profile.role === "owner";
+  const canManage = hasPermission(access, "children.manage");
   const now = today();
   const { month, start, end } = monthRange(undefined);
   const [balances, groups, photos, payments, days, faceCountRes, openingCharge] = await Promise.all([
@@ -33,7 +34,7 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
         .order("paid_on", { ascending: false }).order("id").range(a, b)),
     supabase.from("attendance").select("date").eq("child_id", id).gte("date", start).lt("date", end).order("date"),
     supabase.from("child_faces").select("id", { count: "exact", head: true }).eq("child_id", id),
-    owner
+    canManage
       ? supabase.from("charges").select("amount").eq("child_id", id).eq("period", "1970-01-01").maybeSingle<{ amount: number }>()
       : Promise.resolve({ data: null }),
   ]);
@@ -117,7 +118,7 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
       {/* Main 2-column Personal Card Workspace */}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12 print:grid-cols-12 print:gap-3">
         <div className="grid gap-5 xl:col-span-7 print:col-span-6 print:gap-3">
-          {(owner || profile.can_take_payments) && (
+          {hasPermission(access, "payments.receive") && (
             <ActionForm action={addPayment.bind(null, id)} submit="To'lovni saqlash" reset className="card grid gap-3 print:hidden">
               <h2>To&apos;lov qabul qilish</h2>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -138,7 +139,7 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
                   <span className="text-xs font-medium text-slate-500 tabular-nums whitespace-nowrap">{date(p.paid_on)}</span>
                   <b className="text-emerald-700 tabular-nums whitespace-nowrap">{money(p.amount)}</b>
                   <span className="min-w-0 flex-1 truncate text-slate-500">{p.note}</span>
-                  {owner && (
+                  {hasPermission(access, "payments.delete") && (
                     <ActionForm
                       action={deletePayment.bind(null, id, p.id)}
                       submit="O'chirish"
@@ -153,7 +154,7 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
             {!payments.length && <p className="text-sm text-slate-500">Hali to&apos;lov qabul qilinmagan.</p>}
           </section>
 
-          {child.status === "active" && (
+          {hasPermission(access, "children.face") && child.status === "active" && (
             <details className="card print:hidden" open={faceCount === 0}>
               <summary className="cursor-pointer font-semibold text-slate-800">
                 Rasm va yuz ma&apos;lumoti {faceCount === 0 ? "(hali qo'shilmagan)" : `(${faceCount} ta)`}
@@ -176,7 +177,7 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
             <AttendanceCalendar month={month} todayIso={now} attendedDates={attendedDates} />
           </section>
 
-          {owner && (
+          {canManage && (
             <div className="grid gap-4 print:hidden">
               <ActionForm action={updateChild.bind(null, id)} submit="Saqlash">
                 <h2>Shaxsiy ma&apos;lumotlar</h2>

@@ -50,6 +50,9 @@ function playChime() {
 const CONFIRM_FRAMES = 3;
 
 export function Scanner({
+  canManage,
+  canViewChildren,
+  canCreateChildren,
   date,
   dateLabel,
   dayKind,
@@ -58,6 +61,9 @@ export function Scanner({
   groups,
   faces,
 }: {
+  canManage: boolean;
+  canViewChildren: boolean;
+  canCreateChildren: boolean;
   date: string;
   dateLabel: string;
   dayKind: DayKind;
@@ -112,6 +118,7 @@ export function Scanner({
 
   const toggle = useCallback(
     async (id: string, method: "face" | "manual" | null, childName?: string) => {
+      if (!canManage) return false;
       const before = presentRef.current.get(id) ?? null;
       setMethod(id, method);
       const ok = await (method ? mark(id, method) : unmark(id)).catch(() => false);
@@ -126,12 +133,12 @@ export function Scanner({
       }
       return true;
     },
-    [setMethod, setNotice, toast],
+    [canManage, setMethod, setNotice, toast],
   );
 
   const markAllVisible = async () => {
     const targets = list.filter((c) => !present.has(c.id));
-    if (!targets.length || bulkBusy) return;
+    if (!canManage || !targets.length || bulkBusy) return;
     setBulkBusy(true);
     let okCount = 0;
     for (const c of targets) {
@@ -263,7 +270,7 @@ export function Scanner({
           </div>
           <p className="mt-0.5 text-sm text-slate-500">{dateLabel} · {inGroup.length} ta faol bola</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {canManage && <div className="flex flex-wrap gap-2">
           <button
             className="btn"
             onClick={() => {
@@ -274,7 +281,7 @@ export function Scanner({
           >
             Yuz orqali davomat
           </button>
-        </div>
+        </div>}
       </header>
 
       {/* Summary KPI strip — interactive filter cards with test.me watermark */}
@@ -518,7 +525,7 @@ export function Scanner({
               Ro&apos;yxat
             </button>
           </div>
-          {absentCount > 0 && filter !== "present" && (
+          {canManage && absentCount > 0 && filter !== "present" && (
             <button
               type="button"
               disabled={bulkBusy}
@@ -547,9 +554,9 @@ export function Scanner({
                 >
                   <Avatar url={c.photo} name={c.name} />
                   <div className="min-w-0 flex-1">
-                    <Link href={`/children/${c.id}`} className="block truncate text-sm font-semibold text-slate-900 hover:text-indigo-600">
+                    {canViewChildren ? <Link href={`/children/${c.id}`} className="block truncate text-sm font-semibold text-slate-900 hover:text-indigo-600">
                       {c.name}
-                    </Link>
+                    </Link> : <span className="font-medium">{c.name}</span>}
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
                       {c.groupName && <span className="text-slate-500">{c.groupName}</span>}
                       {method ? (
@@ -568,13 +575,13 @@ export function Scanner({
                       )}
                     </div>
                   </div>
-                  <button
+                  {canManage && <button
                     type="button"
                     className={method ? "btn-light px-3 py-1.5 text-xs" : "btn min-h-[38px] bg-emerald-600 px-3.5 py-1.5 text-xs shadow-emerald-600/20 hover:bg-emerald-700"}
                     onClick={() => toggle(c.id, method ? null : "manual", c.name)}
                   >
                     {method ? "Bekor" : "Keldi"}
-                  </button>
+                  </button>}
                 </li>
               );
             })}
@@ -588,7 +595,7 @@ export function Scanner({
                   <th>Guruh</th>
                   <th>Kelgan vaqti</th>
                   <th>Holat</th>
-                  <th className="text-right">Amal</th>
+                  {canManage && <th className="text-right">Amal</th>}
                 </tr>
               </thead>
               <tbody>
@@ -598,9 +605,9 @@ export function Scanner({
                   return (
                     <tr key={c.id} className={method ? "bg-emerald-50/40" : ""}>
                       <td>
-                        <Link href={`/children/${c.id}`} className="font-medium text-slate-900 hover:text-indigo-600 hover:underline">
+                        {canViewChildren ? <Link href={`/children/${c.id}`} className="font-medium text-slate-900 hover:text-indigo-600 hover:underline">
                           {c.name}
-                        </Link>
+                        </Link> : <span className="font-medium">{c.name}</span>}
                       </td>
                       <td className="text-slate-500">{c.groupName}</td>
                       <td className="font-medium tabular-nums text-slate-700">
@@ -615,7 +622,7 @@ export function Scanner({
                           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">kutilmoqda</span>
                         )}
                       </td>
-                      <td className="text-right">
+                      {canManage && <td className="text-right">
                         <button
                           type="button"
                           className={method ? "btn-light px-3 py-1 text-xs" : "btn min-h-[34px] bg-emerald-600 px-3 py-1 text-xs hover:bg-emerald-700"}
@@ -623,7 +630,7 @@ export function Scanner({
                         >
                           {method ? "Bekor" : "Keldi"}
                         </button>
-                      </td>
+                      </td>}
                     </tr>
                   );
                 })}
@@ -637,7 +644,7 @@ export function Scanner({
             {inGroup.length === 0 ? "Hali faol bola qo'shilmagan." : "Qidiruv bo'yicha hech kim topilmadi."}
           </p>
           {inGroup.length === 0 ? (
-            <Link href="/children/new" className="btn">+ Yangi bola qo&apos;shish</Link>
+            canCreateChildren && <Link href="/children/new" className="btn">+ Yangi bola qo&apos;shish</Link>
           ) : (
             <button type="button" className="btn-light" onClick={() => { setQuery(""); setGroup(""); setFilter("all"); }}>
               Filtrni tozalash

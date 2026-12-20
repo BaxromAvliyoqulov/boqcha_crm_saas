@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { dbError, text, type ActionState } from "@/lib/action";
-import { requireOwner } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 
 export async function createGroup(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireOwner();
+  const { supabase, profile } = await requirePermission("groups.manage");
   const name = text(data, "name");
   if (!name) return { error: "Guruh nomini kiriting." };
   const { error } = await supabase.from("groups").insert({ org_id: profile.org_id, name });
@@ -15,7 +15,7 @@ export async function createGroup(_: ActionState, data: FormData): Promise<Actio
 }
 
 export async function saveGroup(groupId: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("groups.manage");
   const name = text(data, "name");
   if (!name) return { error: "Guruh nomini kiriting." };
   const renamed = await supabase.from("groups").update({ name }).eq("id", groupId);
@@ -40,7 +40,7 @@ export async function saveGroup(groupId: string, _: ActionState, data: FormData)
 }
 
 export async function deleteGroup(groupId: string): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requirePermission("groups.manage");
   const { error } = await supabase.from("groups").delete().eq("id", groupId);
   if (error) return dbError(error);
   revalidatePath("/groups");
