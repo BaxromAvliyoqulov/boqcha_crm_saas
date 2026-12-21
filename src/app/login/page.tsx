@@ -1,3 +1,4 @@
+import { Support } from "@/components/support";
 import { ActionForm } from "@/components/action-form";
 import { PasswordInput } from "@/components/password-input";
 import { signIn } from "./actions";
@@ -22,6 +23,7 @@ export default function LoginPage() {
           <PasswordInput name="password" autoComplete="current-password" placeholder="••••••••" required />
         </label>
       </ActionForm>
+      <Support />
     </main>
   );
 }

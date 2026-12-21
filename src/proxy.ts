@@ -5,6 +5,7 @@ import { env } from "@/lib/supabase/env";
 // Faqat sessiyani yangilaydi va kirmaganlarni /login ga yuboradi.
 // Haqiqiy ruxsat tekshiruvi sahifalarda va bazadagi RLS'da.
 export async function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === "/api/telegram") return NextResponse.next();
   let response = NextResponse.next({ request });
   const platformPath = request.nextUrl.pathname.startsWith("/super-admin");
   const loginPath = platformPath ? "/super-admin-login" : "/login";

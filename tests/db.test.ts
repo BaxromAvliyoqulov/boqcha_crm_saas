@@ -58,6 +58,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/20261223000000_saas_admin.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261224000000_plan_entitlements.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261225000000_upgrade_requests.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261226000000_billing.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -632,4 +633,31 @@ it("seeds catalog only once and completes only matching requests", async () => {
   expect(await as(id(120),"select * from saas_upgrade_requests")).toHaveLength(1);
   await as(id(120), `select saas_set_subscription('${ORG}','${plan}','active',public.local_today(),public.local_today()+29)`);
   expect(await admin("select * from saas_upgrade_requests")).toEqual([]);
+});
+
+describe("Payment approvals", () => {
+  const reviewer=id(120);
+  async function payment(n:number) {
+    await admin(`insert into saas_payments(id,org_id,plan_id,org_name,owner_name,phone,plan_name,price,days,receipt,fingerprint,sub_version)
+      select '${id(n)}',org_id,plan_id,'QA','Test','phone','Pro',199000,30,'test','${n}',updated_at from saas_subscriptions where org_id='${ORG}'`);
+  }
+  const decide = (n:number,approve=true) => `select decide_payment('${id(n)}','${reviewer}',${approve},'telegram') as result`;
+  it("blocks tenant reads and direct calls, renews once", async()=>{
+    await payment(201);
+    await expect(as(OWNER, "select * from billing_config")).rejects.toThrow(/permission denied/);
+    await expect(as(OWNER, "select * from saas_payments")).rejects.toThrow(/permission denied/);
+    await expect(as(OWNER, decide(201))).rejects.toThrow(/permission denied/);
+    await expect(payment(202)).rejects.toThrow(/duplicate key/);
+    await expect(admin(decide(201).replace(reviewer,OWNER))).rejects.toThrow(/unauthorized/);
+    expect(await admin(decide(201))).toEqual([{result:"approved"}]);
+    expect(await admin(decide(201,false))).toEqual([{result:"approved"}]);
+    expect(await admin(`select ends_on-local_today() as days from saas_subscriptions where org_id='${ORG}'`)).toEqual([{days:59}]);
+  });
+  it("rejects stale orders, rejection never changes access",async()=>{
+    await payment(202);
+    await admin(`update saas_subscriptions set updated_at=now()+interval '1 second' where org_id='${ORG}'`);
+    expect(await admin(decide(202))).toEqual([{result:"conflict"}]);
+    expect(await admin(decide(202,false))).toEqual([{result:"rejected"}]);
+    expect(await admin(decide(202))).toEqual([{result:"rejected"}]);
+  });
 });

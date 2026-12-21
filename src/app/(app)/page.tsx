@@ -1,3 +1,4 @@
+import { BillingNotice } from "@/components/billing-notice";
 import { DashboardWarnings } from "@/components/quota-notice";
 import Link from "next/link";
 import { AttendanceChart, CashflowDonut, type DayStat } from "@/components/dashboard-charts";
@@ -143,7 +144,7 @@ export default async function Dashboard() {
 
   return (
     <>
-      {profile.role === "owner" && <DashboardWarnings />}
+      {profile.role === "owner" && <><BillingNotice org={profile.org_id} /><DashboardWarnings /></>}
       {/* ================= MOBILE LAYOUT (< 768px) ================= */}
       <div className="grid gap-4 md:hidden">
         <div className="flex items-center justify-between gap-2">

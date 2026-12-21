@@ -1,7 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { changeRequest, upgradeChoices } from "@/app/upgrade-actions";
+import Image from "next/image";
+import { PhoneInput } from "./phone-input";
+import { Contacts } from "./contacts";
+import { reference, states } from "@/lib/payment";
+import { changeRequest, upgradeChoices, submitPayment } from "@/app/upgrade-actions";
 import { money } from "@/lib/format";
 import { PLAN_FEATURE_SECTIONS, type PlanFeature } from "@/lib/plan-features";
 
@@ -22,6 +26,24 @@ export function Upgrade({ feature, label = "Tarifni yangilash", hint }: {
   const visible = plans.filter(p => p.duration_days === (days || durations[0]));
   const selected = visible.find(p => p.id === id);
   const pending = catalog?.pending;
+
+  const payment = catalog?.payments.find(p => p.state === "pending");
+  const settings = catalog?.settings;
+  const enabled = !!(settings?.qr || settings?.pay_url);
+
+  async function pay(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const file = data.get("receipt");
+    if (!(file instanceof File) || file.size > 2097152) { setError("Chek 2 MB dan katta bo‘lmasin."); return; }
+    setError("");
+    setBusy(true);
+    try {
+      const message = await submitPayment(data);
+      if (message) setError(message);
+      else await load();
+    } catch { setError("Natijani tekshirish uchun oynani qayta oching."); }
+    finally { setBusy(false); }
+  }
 
   async function load(save = false) {
     setError("");
@@ -58,7 +80,12 @@ export function Upgrade({ feature, label = "Tarifni yangilash", hint }: {
         </header>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         {busy && <p role="status">Tekshirilmoqda…</p>}
-        {pending ? <div className="grid gap-3 rounded-2xl bg-indigo-50 p-4">
+        {payment ? <section className="grid gap-2 rounded-2xl bg-amber-50 p-4 text-sm">
+          <strong role="status">Chek qabul qilindi · {reference(payment.id)}</strong>
+          <p>{payment.plan_name} · {money(payment.price)} · Tasdiq kutilmoqda</p>
+          <p>Qayta to‘lamang. Tasdiqlangach obuna avtomatik yangilanadi.</p>
+          <button className="btn-light" type="button" disabled={busy} onClick={() => load()}>Holatni yangilash</button>
+        </section> : pending ? <div className="grid gap-3 rounded-2xl bg-indigo-50 p-4">
           <h3 className="font-bold" role="status">So‘rov ko‘rib chiqilmoqda</h3>
           <p>{pending.saas_plans.name} · {pending.duration_days} kun · {money(pending.price)}</p>
           <p className="text-sm">Super admin tasdiqlagach obuna yangilanadi. Boshqa tarifni tanlash uchun avval bu so‘rovni bekor qiling.</p>
@@ -74,9 +101,24 @@ export function Upgrade({ feature, label = "Tarifni yangilash", hint }: {
           </button>)}</div>
           {selected && <details className="text-sm"><summary className="cursor-pointer font-semibold">{selected.features.length} ta funksiya · {selected.duration_days} kun</summary>
             {PLAN_FEATURE_SECTIONS.filter(s => selected.features.includes(s.page)).map(s => <p key={s.page} className="mt-2"><b>{s.title}</b> {s.actions.filter(a => selected.features.includes(a.key)).map(a => a.label).join(" · ")}</p>)}</details>}
+          {enabled && selected && settings ? <form className="grid gap-3 rounded-2xl bg-slate-50 p-4 text-sm" onSubmit={e=>{e.preventDefault();void pay(e.currentTarget);}}>
+            <input type="hidden" name="plan" value={selected.id}/><input type="hidden" name="price" value={selected.price}/><input type="hidden" name="days" value={selected.duration_days}/>
+            <p className="text-lg font-bold">{selected.name} · {money(selected.price)}</p>
+            <p>{catalog.current === selected.id ? "Qolgan kunlarga yangi muddat qo‘shiladi." : "Yangi tarif tasdiqlangan kundan boshlanadi. Oldingi tarif kunlari ko‘chmaydi."}</p>
+            {settings.qr && <Image unoptimized alt="To‘lov uchun QR kod" className="mx-auto h-auto max-h-64 w-auto max-w-full object-contain" width={240} height={240} src={"data:image/jpeg;base64,"+settings.qr}/>}
+            {settings.pay_url && <a className="btn" href={settings.pay_url} rel="noopener noreferrer" target="_blank">To‘lov sahifasini ochish ↗</a>}
+            <label className="label">Siz bilan bog‘lanish uchun telefon<PhoneInput name="phone" defaultValue={catalog.phone} required /></label>
+            <label className="label">To‘lov cheki · JPG, PNG, WebP, 2 MB gacha<input type="file" className="input" name="receipt" accept="image/jpeg,image/png,image/webp" required /></label>
+            <p>Chek, ism va raqam to‘lovni tekshirish uchun administratorga, jumladan Telegram orqali yuborilishi mumkin. Karta raqamini to‘liq ko‘rsatmang.</p>
+            <button type="submit" disabled={busy} className="btn">{busy ? "Yuborilmoqda…" : "To‘lov qildim · Chekni yuborish"}</button>
+          </form> : <>
           <p className="text-sm text-slate-600">Pul avtomatik yechilmaydi. Super admin tasdiqlaguncha obuna o‘zgarmaydi.</p>
-          <button type="button" className="btn" disabled={!selected || busy} onClick={() => load(true)}>{selected ? "So‘rov yuborish · " + money(selected.price) : "Tarifni tanlang"}</button>
+          <button type="button" className="btn" disabled={!selected || busy} onClick={() => load(true)}>{selected ? "So‘rov yuborish · " + money(selected.price) : "Tarifni tanlang"}</button></>}
         </> : <p>Hozir mos tarif yo‘q. Xizmat administratoriga murojaat qiling.</p>)}
+        {catalog && catalog.payments.length > 0 && <section className="grid gap-2 border-t border-slate-200 pt-3 text-sm"><strong>Oxirgi to‘lovlar</strong>
+          {catalog.payments.map(p=><div key={p.id} className="flex flex-wrap justify-between gap-2"><span>{reference(p.id)} · {p.plan_name} · {money(p.price)}</span><strong className={p.state==="approved"?"text-emerald-700":p.state==="rejected"?"text-red-700":"text-amber-700"}>{states[p.state]}</strong></div>)}
+        </section>}
+        {settings && <Contacts phone={settings.phone} username={settings.username} />}
       </div>
     </dialog>
   </>;

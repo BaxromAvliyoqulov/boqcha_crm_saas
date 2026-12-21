@@ -1,3 +1,4 @@
+import { Support } from "@/components/support";
 import { Upgrade } from "@/components/upgrade";
 import { createAdmin } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -22,5 +23,6 @@ export default async function SubscriptionStatusPage() {
       {owner && <Upgrade />}
       <form action={signOut}><button className="btn-light w-full">Chiqish</button></form>
     </div>
-  </main>;
+    <Support />
+    </main>;
 }

@@ -110,3 +110,11 @@ npm run build
 Migratsiyalardan so‘ng `supabase/plan-catalog.sql` ni SQL muharririda bir marta ishlating. Start, Pro va Premium uchun 30, 180 va 365 kunlik muddatlar alohida tariflar. Narx yoki ruxsat tahriri boshqa muddatlarga ko‘chmaydi. Katalog mavjud pullik tariflarni qayta yozmaydi. Sinovga bog‘cha ulanmagan bo‘lsa limitlar 100/20/10 bo‘ladi.
 
 Egasi “Mening tarifim”dan yoki limitning kamida 80 foizi band bo‘lganda so‘rov yuboradi. Har bir bog‘chaga bitta ochiq so‘rov saqlanadi. So‘rov avtomatik to‘lov yoki ruxsat bermaydi. Super admin bog‘chani ochib, narx, to‘lov va sanalarni tekshiradi. Mos faol obuna saqlanganda so‘rov yopiladi. Oldingi ilova versiyasiga qaytilsa tarif va so‘rov yozuvlarini saqlang.
+
+## Obuna to‘lovlari
+
+20261226000000_billing.sql migratsiyasini ilovadan oldin qo‘llang. Super admin → To‘lovlar → To‘lov va aloqa orqali ochiq kontakt va rasmiy QR yoki HTTPS to‘lov manzilini sozlang. Rekvizit kiritilmaguncha oddiy so‘rov oqimi qoladi. Oldingi so‘rovlarni avval yoping.
+
+Alohida botni productiondagi “Botni ulash” orqali ulang. Ko‘rsatilgan buyruqni botga o‘z shaxsiy chatingizda yuboring, so‘ng tokenni panelga kiriting. Bot siri va token billing_config jadvalida serverga yopiq holda saqlanadi. Baza administratori ularni o‘qiy oladi. Maxfiy ma’lumotlarni loglarga chiqarmang. Botni almashtirish uchun avval uzing. Muammo bo‘lsa BotFather orqali tokenni bekor qiling.
+
+Administrator hisobga pul tushganini tekshiradi. Bir xil tarif ID uzayadi, boshqa variant tanlansa tasdiq kunidan yangi muddat boshlanadi. Rad etilgan yoki eskirgan to‘lov avtomatik faollashmaydi. Telegramga yetib bormagan chekni paneldan qayta yuboring. Qaror va obuna bitta tranzaksiyada saqlanadi. Orqaga qaytishda botni uzib, ochiq cheklar va tarixni saqlang.
