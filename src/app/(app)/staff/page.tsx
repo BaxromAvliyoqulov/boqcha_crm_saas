@@ -1,3 +1,4 @@
+import { Upgrade } from "@/components/upgrade";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { CreateModal } from "@/components/create-modal";
@@ -104,7 +105,8 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
           </CreateModal>}
         </div>
       </header>
-      <QuotaNotice quota={quota} />
+      {profile.role === "owner" && !owner && <div><Upgrade feature="staff.accounts" label="Xodimlarga login berish" hint="Xodimlar o‘z loginlari bilan ishlashi uchun mos tarifni tanlang." /></div>}
+      <QuotaNotice quota={quota} owner={profile.role === "owner"} />
 
       <nav aria-label="Xodimlar bo'limlari" className="flex gap-1 rounded-2xl border border-slate-200 bg-white p-1.5">
         <Link href="/staff" aria-current={tab === "employees" ? "page" : undefined} className={`rounded-xl px-4 py-2 text-sm font-semibold ${tab === "employees" ? "bg-indigo-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}>Xodimlar ro&apos;yxati</Link>

@@ -57,6 +57,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/20261222000000_access_roles.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261223000000_saas_admin.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261224000000_plan_entitlements.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261225000000_upgrade_requests.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -612,4 +613,23 @@ describe("SaaS plan limits and features", () => {
     expect((await as(owner, "select my_plan_usage() as usage"))[0].usage).toMatchObject({ groups: { used: 2, limit: null }, children: { used: 1, limit: null } });
     expect(await as(employeeUser, "select saas_account_status() as state")).toEqual([{ state: "tenant" }]);
   });
+});
+
+it("seeds catalog only once and completes only matching requests", async () => {
+  const seed = readFileSync("supabase/plan-catalog.sql", "utf8");
+  await db.exec(seed);
+  await db.exec(seed);
+  const plans = await admin("select id,name,price::int,features from saas_plans where name ~ '^(Start|Pro|Premium|Sinov)'");
+  expect(plans).toHaveLength(10);
+  expect(plans.find(p => p.name === "Start")?.features).not.toContain("attendance.face");
+  expect(plans.find(p => p.name === "Pro · 6 oy")?.price).toBe(1074600);
+  const plan = plans.find(p => p.name === "Pro")!.id;
+  const insert = `insert into saas_upgrade_requests(org_id,plan_id,price,duration_days) values ('${ORG}','${plan}',199000,30)`;
+  await expect(as(OWNER, insert)).rejects.toThrow(/permission denied/);
+  await admin(insert);
+  await expect(admin(insert)).rejects.toThrow(/duplicate key/);
+  expect(await as(OWNER2,"select * from saas_upgrade_requests")).toEqual([]);
+  expect(await as(id(120),"select * from saas_upgrade_requests")).toHaveLength(1);
+  await as(id(120), `select saas_set_subscription('${ORG}','${plan}','active',public.local_today(),public.local_today()+29)`);
+  expect(await admin("select * from saas_upgrade_requests")).toEqual([]);
 });

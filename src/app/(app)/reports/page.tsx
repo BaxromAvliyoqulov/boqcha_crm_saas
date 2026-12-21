@@ -1,3 +1,4 @@
+import { Upgrade } from "@/components/upgrade";
 import Link from "next/link";
 import { CashflowDonut } from "@/components/dashboard-charts";
 import { PrintButton } from "@/components/print-button";
@@ -8,7 +9,7 @@ import { monthReport } from "@/lib/report";
 import { listExpenseDues } from "@/lib/expense-management";
 
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
-  const { supabase, access } = await requirePermission("reports.view");
+  const { supabase, access, profile } = await requirePermission("reports.view");
   const r = await monthReport(supabase, (await searchParams).month as string | undefined);
   const net = r.income - r.expense;
   const financialDues = await listExpenseDues(supabase, r.month);
@@ -25,6 +26,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
             <input className="input w-auto" type="month" name="month" defaultValue={r.month} aria-label="Oy" />
             <button className="btn-light">Ko&apos;rsatish</button>
           </form>
+          {profile.role === "owner" && !hasPermission(access, "reports.export") && <Upgrade feature="reports.export" label="Excel eksport" hint="Hisobotni Excel formatida olish va chop etish uchun tarifni yangilang." />}
           {hasPermission(access, "reports.export") && <><PrintButton label="Chop etish" />
           <a className="btn" href={`/reports/export?month=${r.month}`}>Excel (.xlsx) yuklab olish</a></>}
         </div>

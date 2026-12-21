@@ -1,3 +1,4 @@
+import { Upgrade } from "@/components/upgrade";
 import { requirePermission } from "@/lib/auth";
 import { hasPlanFeature } from "@/lib/plan-features";
 import { hasPermission } from "@/lib/permissions";
@@ -7,7 +8,7 @@ import { date, time, today } from "@/lib/format";
 import { Scanner } from "./scanner";
 
 export default async function AttendancePage() {
-  const { supabase, access } = await requirePermission("attendance.view");
+  const { supabase, access, profile } = await requirePermission("attendance.view");
   const day = today();
   const canManage = hasPermission(access, "attendance.manage");
   const canFace = canManage && hasPlanFeature(access, "attendance.face");
@@ -26,6 +27,8 @@ export default async function AttendancePage() {
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
 
   return (
+    <>
+    {profile.role === "owner" && !canFace && <div><Upgrade feature="attendance.face" label="Face ID davomat" hint="Kamera orqali bolalarni tanib, davomatni avtomatik belgilang. Quyidagi tariflarda mavjud." /></div>}
     <Scanner
       canManage={canManage}
       canFace={canFace}
@@ -50,5 +53,6 @@ export default async function AttendancePage() {
         };
       })}
     />
+    </>
   );
 }

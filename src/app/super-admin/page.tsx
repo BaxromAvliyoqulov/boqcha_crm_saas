@@ -1,3 +1,4 @@
+import { RequestList } from "./request-list";
 import Link from "next/link";
 import { CreateModal } from "@/components/create-modal";
 import { ActionForm } from "@/components/action-form";
@@ -52,6 +53,7 @@ export default async function SuperAdminPage({ searchParams }: PageProps<"/super
   ];
   return <>
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1>Bog&apos;chalar</h1><p className="mt-1 text-sm text-slate-500">Mijozlar, egalar va obunalarni boshqarish</p></div>{activePlans.length ? <CreateModal triggerLabel="+ Bog'cha qo'shish" title="Yangi bog'cha va egasi" subtitle="Bog'chaga tarif biriktiring va egasining kirish hisobini yarating."><NewOrganizationForm plans={activePlans} day={day} /></CreateModal> : <Link href="/super-admin?tab=plans" className="btn">Tarif yaratish</Link>}</header>
+    <RequestList />
     <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">{stats.map((stat) => <div key={stat.label} className={"rounded-2xl border p-4 " + stat.color}><p className="text-xs font-semibold">{stat.label}</p><p className="mt-2 text-3xl font-bold tabular-nums">{stat.count}</p></div>)}</section>
     <section className="card grid gap-4 p-4">
       <header className="flex flex-wrap items-center justify-between gap-2"><h2>Bog&apos;chalar ro&apos;yxati <span className="text-xs font-normal text-slate-500">({filtered.length})</span></h2>

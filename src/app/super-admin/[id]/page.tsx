@@ -1,3 +1,4 @@
+import { RequestList } from "../request-list";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
@@ -34,6 +35,7 @@ export default async function OrganizationPage({ params }: PageProps<"/super-adm
   const nameForPlan = (planId: string | null) => plans.find((p) => p.id === planId)?.name ?? "Muddatsiz";
   return <>
     <header className="flex flex-wrap items-center justify-between gap-3"><div><Link href="/super-admin" className="text-sm font-semibold text-indigo-600">← Bog&apos;chalar</Link><h1 className="mt-2">{org.name}</h1><p className="mt-1 text-sm text-slate-500">Ro&apos;yxatdan o&apos;tgan {date(org.created_at)}</p></div><StatusBadge status={subscriptionState(subscription)} /></header>
+    <RequestList org={id} plans={activePlans} subscription={subscription} />
     {usageRes.data && <section className="grid gap-3"><h2>Tarif limitlaridan foydalanish</h2><PlanUsageCards usage={usageRes.data as PlanUsage} /></section>}
     <div className="grid gap-4 xl:grid-cols-3">
       <section className="card grid gap-4 p-5 xl:col-span-2"><header className="flex flex-wrap items-start justify-between gap-2"><div><h2>Obuna va tarif</h2><p className="mt-1 text-sm text-slate-500">{plan?.name ?? "Mavjud muddatsiz obuna"}</p></div>

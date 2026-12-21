@@ -13,7 +13,7 @@ export default async function ChildrenPage({ searchParams }: PageProps<"/childre
   const show = String(params.show ?? "active");
   const initialFilter = show === "left" || show === "debt" || show === "no_face" ? show : "active";
 
-  const { supabase, access } = await requirePermission("children.view");
+  const { supabase, access, profile } = await requirePermission("children.view");
   const day = today();
   const [all, groups, balances, faceRows, todayMarks, quota] = await Promise.all([
     listChildren(supabase),
@@ -51,7 +51,7 @@ export default async function ChildrenPage({ searchParams }: PageProps<"/childre
   });
 
   return (
-    <div className="grid gap-4"><QuotaNotice quota={quota} /><ChildrenList
+    <div className="grid gap-4"><QuotaNotice quota={quota} owner={profile.role === "owner"} /><ChildrenList
       rows={rows}
       canCreate={hasPermission(access, "children.create") && !quotaFull(quota)}
       groups={groups}

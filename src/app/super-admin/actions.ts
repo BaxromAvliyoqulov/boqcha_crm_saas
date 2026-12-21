@@ -138,6 +138,14 @@ export async function togglePlan(id: string, active: boolean): Promise<ActionSta
   return { ok: active ? "Tarif faollashtirildi." : "Tarif arxivlandi." };
 }
 
+export async function dismissUpgrade(id: string, org: string): Promise<ActionState> {
+  const { supabase } = await requirePlatformAdmin();
+  const { error } = await supabase.from("saas_upgrade_requests").delete().eq("org_id", org).eq("id", id);
+  if (error) return errorMessage(error);
+  refresh(org);
+  return { ok: "So‘rov yopildi." };
+}
+
 export async function saveSubscription(org: string, _: ActionState, data: FormData): Promise<ActionState> {
   const { supabase } = await requirePlatformAdmin();
   const plan = text(data, "plan_id"), status = text(data, "status"), starts = text(data, "starts_on"), ends = text(data, "ends_on");

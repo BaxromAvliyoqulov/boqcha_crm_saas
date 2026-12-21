@@ -10,7 +10,7 @@ import { listStaffGroupLinks } from "@/lib/staff";
 import { createGroup, deleteGroup, saveGroup } from "./actions";
 
 export default async function GroupsPage() {
-  const { supabase, access } = await requirePermission("groups.view");
+  const { supabase, access, profile } = await requirePermission("groups.view");
   const canManage = hasPermission(access, "groups.manage");
   const [groups, counts, teachers, links, quota] = await Promise.all([
     listGroups(supabase),
@@ -52,7 +52,7 @@ export default async function GroupsPage() {
           </CreateModal>}
         </div>
       </header>
-      <QuotaNotice quota={quota} />
+      <QuotaNotice quota={quota} owner={profile.role === "owner"} />
 
       {/* test.me-style watermark KPI cards */}
       <section className="grid grid-cols-3 gap-3">

@@ -104,3 +104,9 @@ npm test        # hisob-kitob, ruxsatlar (RLS) va yordamchi funksiyalar
 npm run lint
 npm run build
 ```
+
+## Tariflar va yangilash so‘rovlari
+
+Migratsiyalardan so‘ng `supabase/plan-catalog.sql` ni SQL muharririda bir marta ishlating. Start, Pro va Premium uchun 30, 180 va 365 kunlik muddatlar alohida tariflar. Narx yoki ruxsat tahriri boshqa muddatlarga ko‘chmaydi. Katalog mavjud pullik tariflarni qayta yozmaydi. Sinovga bog‘cha ulanmagan bo‘lsa limitlar 100/20/10 bo‘ladi.
+
+Egasi “Mening tarifim”dan yoki limitning kamida 80 foizi band bo‘lganda so‘rov yuboradi. Har bir bog‘chaga bitta ochiq so‘rov saqlanadi. So‘rov avtomatik to‘lov yoki ruxsat bermaydi. Super admin bog‘chani ochib, narx, to‘lov va sanalarni tekshiradi. Mos faol obuna saqlanganda so‘rov yopiladi. Oldingi ilova versiyasiga qaytilsa tarif va so‘rov yozuvlarini saqlang.

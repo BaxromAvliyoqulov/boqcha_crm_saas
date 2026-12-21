@@ -13,7 +13,7 @@ import { listGroups } from "@/lib/data";
 import { createChild } from "../actions";
 
 export default async function NewChildPage() {
-  const { supabase, access } = await requirePermission("children.create");
+  const { supabase, access, profile } = await requirePermission("children.create");
   const [groups, quota] = await Promise.all([listGroups(supabase), resourceQuota(supabase, "children")]);
 
   return (
@@ -31,7 +31,7 @@ export default async function NewChildPage() {
         <Link href="/children" className="btn-light">Bekor qilish</Link>
       </div>
 
-      <QuotaNotice quota={quota} />
+      <QuotaNotice quota={quota} owner={profile.role === "owner"} />
       {quotaFull(quota) ? null : groups.length === 0 ? (
         <div className="card grid justify-items-center gap-3 py-10 text-center">
           <p className="text-sm font-medium text-slate-600">

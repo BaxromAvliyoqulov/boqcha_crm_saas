@@ -1,3 +1,4 @@
+import { Upgrade } from "@/components/upgrade";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { ActionForm } from "@/components/action-form";
@@ -131,7 +132,7 @@ function CategorySettings({ categories, canManage }: { categories: ExpenseCatego
 }
 
 export default async function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
-  const { supabase, access } = await requirePermission("expenses.view");
+  const { supabase, access, profile } = await requirePermission("expenses.view");
   const canAdd = hasPermission(access, "expenses.add");
   const canDelete = hasPermission(access, "expenses.delete");
   const canSettle = hasPermission(access, "expenses.settle");
@@ -173,6 +174,10 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           {canAdd && activeCategories.length > 0 && <CreateModal triggerLabel="+ Yangi xarajat" title="Xarajat qo'shish"><ExpenseForm categories={activeCategories} /></CreateModal>}
         </div>
       </header>
+      {profile.role === "owner" && (!canSettle || !canManageRecurring) && <div className="flex flex-wrap gap-2">
+        {!canSettle && <Upgrade feature="expenses.settle" label="Maosh va avans to‘lash" />}
+        {!canManageRecurring && <Upgrade feature="expenses.recurring" label="Doimiy to‘lovlarni sozlash" />}
+      </div>}
       <nav aria-label="Xarajat bo'limlari" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
         {tabs.map((t) => <Link key={t.id} href={`/expenses?month=${month}&tab=${t.id}`}
           aria-current={tab === t.id ? "page" : undefined}

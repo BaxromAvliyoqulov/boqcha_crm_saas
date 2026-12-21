@@ -43,7 +43,7 @@ export const stateLabels: Record<SubscriptionState, string> = {
 };
 
 export const listPlans = (db: SupabaseClient) => fetchAll<Plan>((a, b) =>
-  db.from("saas_plans").select("id,name,price,duration_days,description,active,max_children,max_employees,max_groups,features").order("name").order("id").range(a, b));
+  db.from("saas_plans").select("id,name,price,duration_days,description,active,max_children,max_employees,max_groups,features").order("duration_days").order("price").order("name").order("id").range(a, b));
 export const listOrganizations = (db: SupabaseClient) => fetchAll<Organization>((a, b) =>
   db.from("organizations").select("id,name,contact_phone,created_at").order("created_at", { ascending: false }).order("id").range(a, b));
 export const listOwners = (db: SupabaseClient) => fetchAll<Owner>((a, b) =>
