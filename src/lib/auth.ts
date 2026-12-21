@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "./supabase/server";
 import { accountStatus } from "./saas";
-import { ALL_PERMISSIONS, firstAllowedPath, hasPermission, type AccessContext, type Permission } from "./permissions";
+import { firstAllowedPath, hasPermission, type AccessContext, type Permission } from "./permissions";
+import { ALL_PLAN_FEATURES, hasPlanFeature, type PlanFeature } from "./plan-features";
 
 export type Profile = {
   id: string;
@@ -26,19 +27,16 @@ export const getSession = cache(async () => {
     if (status === "expired" || status === "suspended" || status === "pending") redirect("/subscription-status");
     redirect("/login?error=access");
   }
-  const access: AccessContext = profile.role === "owner"
-    ? { role_name: "Egasi", permissions: ALL_PERMISSIONS, group_scope: "all" }
-    : await (async () => {
-        const { data: roleAccess, error } = await supabase.rpc("my_access");
-        if (error || !roleAccess) return { role_name: "Rol belgilanmagan", permissions: [], group_scope: "assigned" };
-        return roleAccess as AccessContext;
-      })();
+  const { data: roleAccess, error } = await supabase.rpc("my_access");
+  if (error) throw new Error("Hisob ruxsatlarini tekshirib bo'lmadi");
+  if (!roleAccess) redirect("/subscription-status");
+  const access: AccessContext = { ...roleAccess, plan_features: roleAccess.plan_features ?? ALL_PLAN_FEATURES };
   return { supabase, profile, access };
 });
 
-export async function requireOwner() {
+export async function requireOwner(feature?: PlanFeature) {
   const session = await getSession();
-  if (session.profile.role !== "owner") redirect(firstAllowedPath(session.access));
+  if (session.profile.role !== "owner" || (feature && !hasPlanFeature(session.access, feature))) redirect(firstAllowedPath(session.access));
   return session;
 }
 

@@ -56,6 +56,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/20261221000000_staff_management.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261222000000_access_roles.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261223000000_saas_admin.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261224000000_plan_entitlements.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -537,5 +538,78 @@ describe("SaaS platform administration", () => {
     expect(await as(PLATFORM, `select price::int from saas_subscriptions where org_id='${organization}'`)).toEqual([{ price: 250000 }]);
     await expect(as(PLATFORM, `select saas_renew_subscription('${organization}','${id(126)}')`)).rejects.toThrow(/plan unavailable/);
     expect(await as(NEW_OWNER, "select saas_account_status() as state")).toEqual([{ state: "tenant" }]);
+  });
+});
+
+describe("SaaS plan limits and features", () => {
+  const platform = id(120), owner = id(140), employeeUser = id(141);
+  let plan: string, org: string, group: string, kid: string, employee: string;
+
+  it("new plan accepts independent quotas and keeps legacy tenants unlimited", async () => {
+    await db.exec(`insert into auth.users(id,email) values ('${owner}','quota-owner@users.boqcha.app'),('${employeeUser}','quota-worker@users.boqcha.app')`);
+    plan = (await as<{ id: string }>(platform, "insert into saas_plans(name,price,duration_days,max_children,max_employees,max_groups) values ('QA Limited',100000,30,1,1,1) returning id"))[0].id;
+    org = (await as<{ org: string }>(platform, `select saas_create_organization('QA limits','','${owner}','Quota owner','quota-owner','${plan}','active',public.local_today()) as org`))[0].org;
+    expect((await as(owner, "select my_plan_usage() as usage"))[0].usage).toMatchObject({ children: { used: 0, limit: 1 }, employees: { used: 0, limit: 1 }, groups: { used: 0, limit: 1 } });
+    expect((await as(OWNER, "select my_plan_usage() as usage"))[0].usage).toMatchObject({ children: { limit: null }, employees: { limit: null }, groups: { limit: null } });
+    await expect(as(owner, `update saas_plans set max_children=-1 where id='${plan}'`)).resolves.toEqual([]);
+    await expect(as(platform, `update saas_plans set max_children=-1 where id='${plan}'`)).rejects.toThrow(/check constraint/);
+  });
+
+  it("capacity is enforced on groups, active children and active employees", async () => {
+    group = id(142);
+    kid = id(143);
+    employee = id(144);
+    await as(owner, `insert into groups(id,org_id,name) values ('${group}','${org}','Quota group')`);
+    await expect(as(owner, `insert into groups(org_id,name) values ('${org}','Too many')`)).rejects.toThrow(/plan_limit_groups/);
+    await as(owner, `insert into children(id,org_id,group_id,first_name,last_name) values ('${kid}','${org}','${group}','One','Child')`);
+    await expect(as(owner, `insert into children(org_id,group_id,first_name,last_name) values ('${org}','${group}','Two','Child')`)).rejects.toThrow(/plan_limit_children/);
+    await as(owner, `insert into employees(org_id,full_name,position) values ('${org}','QA employee','Tarbiyachi')`);
+    employee = (await as<{ id: string }>(owner, "select id from employees"))[0].id;
+    await expect(as(owner, `insert into employees(org_id,full_name,position) values ('${org}','Second','Oshpaz')`)).rejects.toThrow(/plan_limit_employees/);
+    expect((await as(platform, `select saas_org_usage('${org}') as usage`))[0].usage).toMatchObject({ children: { used: 1, limit: 1 }, employees: { used: 1, limit: 1 }, groups: { used: 1, limit: 1 } });
+    expect(await as(OWNER2, "select my_plan_usage() as usage")).toMatchObject([{ usage: { name: "Muddatsiz" } }]);
+    expect(await as(owner, `select saas_org_usage('${ORG}') as usage`)).toEqual([{ usage: null }]);
+  });
+
+  it("archiving frees capacity and reactivating counts toward the limit", async () => {
+    await as(owner, `update children set status='left' where id='${kid}'`);
+    await as(owner, `insert into children(org_id,group_id,first_name,last_name) values ('${org}','${group}','New','Child')`);
+    await expect(as(owner, `update children set status='active' where id='${kid}'`)).rejects.toThrow(/plan_limit_children/);
+    await as(owner, `update employees set active=false where id='${employee}'`);
+    await as(owner, `insert into employees(org_id,full_name,position) values ('${org}','New employee','Oshpaz')`);
+    await expect(as(owner, `update employees set active=true where id='${employee}'`)).rejects.toThrow(/plan_limit_employees/);
+    await as(platform, `update saas_plans set max_children=0,max_employees=0,max_groups=0 where id='${plan}'`);
+    expect(await as(owner, `select id from children where org_id='${org}'`)).toHaveLength(2);
+    await as(owner, `update children set first_name='Edited' where org_id='${org}' and status='active'`);
+    await expect(as(owner, `insert into groups(org_id,name) values ('${org}','Blocked')`)).rejects.toThrow(/plan_limit_groups/);
+  });
+
+  it("plan permission changes affect owners and current staff sessions", async () => {
+    await as(platform, `update saas_plans set max_employees=null where id='${plan}'`);
+    const role = (await as<{ id: string }>(owner, "select id from access_roles where system_key='admin'"))[0].id;
+    const activeEmployee = (await as<{ id: string }>(owner, "select id from employees where active=true"))[0].id;
+    await db.query(`select attach_staff_role_account('${org}','${activeEmployee}','${employeeUser}','quota-worker','${role}',array['${group}']::uuid[])`);
+    await as(platform, `update saas_plans set features=array['children.view','attendance.view','attendance.manage','staff.view','staff.accounts'] where id='${plan}'`);
+    expect((await as(owner, "select my_access() as access"))[0].access).toMatchObject({ permissions: ["attendance.view","children.view","staff.view","attendance.manage"] });
+    const workerAccess = (await as(employeeUser, "select my_access() as access"))[0].access as { permissions: string[] };
+    expect(workerAccess.permissions).not.toContain("expenses.view");
+    await expect(as(owner, `insert into expenses(org_id,amount,category) values ('${org}',10,'QA')`)).rejects.toThrow(/row-level security/);
+    expect(await as(owner, `delete from children where id='${kid}' returning id`)).toEqual([]);
+    await expect(as(owner, `insert into access_roles(org_id,name) values ('${org}','Forbidden')`)).rejects.toThrow(/row-level security/);
+    const activeKid = (await as<{ id: string }>(owner, "select id from children where status='active'"))[0].id;
+    await expect(as(owner, `insert into attendance(child_id,method) values ('${activeKid}','face')`)).rejects.toThrow(/row-level security/);
+    await as(owner, `insert into attendance(child_id,method) values ('${activeKid}','manual')`);
+    await expect(as(platform, `update saas_plans set features=array['attendance.face'] where id='${plan}'`)).rejects.toThrow(/check constraint/);
+    await as(platform, `update saas_plans set features=array['children.view'] where id='${plan}'`);
+    expect(await as(employeeUser, "select saas_account_status() as state")).toEqual([{ state: "denied" }]);
+    expect(await as(employeeUser, "select id from children")).toEqual([]);
+    expect(await as(owner, "select saas_account_status() as state")).toEqual([{ state: "tenant" }]);
+  });
+
+  it("switching to unlimited plan capacity allows adding records without deleting history", async () => {
+    await as(platform, `update saas_plans set max_children=null,max_groups=null,max_employees=null,features=private.all_plan_features() where id='${plan}'`);
+    await as(owner, `insert into groups(org_id,name) values ('${org}','New group')`);
+    expect((await as(owner, "select my_plan_usage() as usage"))[0].usage).toMatchObject({ groups: { used: 2, limit: null }, children: { used: 1, limit: null } });
+    expect(await as(employeeUser, "select saas_account_status() as state")).toEqual([{ state: "tenant" }]);
   });
 });

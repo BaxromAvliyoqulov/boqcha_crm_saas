@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CreateModal } from "@/components/create-modal";
 import { ActionForm } from "@/components/action-form";
 import { requirePlatformAdmin, listOrganizations, listOwners, listPlans, listSubscriptions, stateLabels, subscriptionState } from "@/lib/saas";
+import { PLAN_FEATURE_SECTIONS, QUOTA_LABELS } from "@/lib/plan-features";
 import { date, money, today } from "@/lib/format";
 import { NewOrganizationForm, PlanForm } from "./forms";
 import { togglePlan } from "./actions";
@@ -12,11 +13,13 @@ export default async function SuperAdminPage({ searchParams }: PageProps<"/super
   const params = await searchParams, tab = params.tab === "plans" ? "plans" : "orgs";
   const plans = await listPlans(supabase);
   if (tab === "plans") return <>
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1>Tariflar</h1><p className="mt-1 text-sm text-slate-500">Narx, obuna muddati va mavjud tariflar.</p></div><CreateModal triggerLabel="+ Yangi tarif" title="Tarif yaratish"><PlanForm /></CreateModal></header>
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1>Tariflar</h1><p className="mt-1 text-sm text-slate-500">Narx, muddat, limitlar va tarif funksiyalari.</p></div><CreateModal triggerLabel="+ Yangi tarif" title="Tarif yaratish"><PlanForm /></CreateModal></header>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{plans.map((plan) => <section key={plan.id} className="card grid gap-4 p-5">
       <div className="flex items-center justify-between gap-2"><h2 className="text-lg">{plan.name}</h2><span className={"rounded-full px-2 py-1 text-xs font-semibold " + (plan.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600")}>{plan.active ? "Faol" : "Arxiv"}</span></div>
       <div><p className="text-2xl font-bold">{money(plan.price)}</p><p className="mt-1 text-sm text-slate-500">{plan.duration_days} kun</p></div>
       {plan.description && <p className="text-sm text-slate-600">{plan.description}</p>}
+      <dl className="grid gap-2 rounded-xl bg-slate-50 p-3 text-sm">{([["children", plan.max_children], ["employees", plan.max_employees], ["groups", plan.max_groups]] as const).map(([key, limit]) => <div key={key} className="flex justify-between gap-2"><dt className="text-slate-600">{QUOTA_LABELS[key]}</dt><dd className="font-semibold">{limit ?? "Cheklanmagan"}</dd></div>)}</dl>
+      <div><p className="mb-2 text-xs font-semibold text-slate-500">{plan.features.length} ta funksiya · {PLAN_FEATURE_SECTIONS.filter((s) => plan.features.includes(s.page)).length} bo&apos;lim</p><div className="flex flex-wrap gap-1.5">{PLAN_FEATURE_SECTIONS.filter((s) => plan.features.includes(s.page)).map((s) => <span key={s.page} className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">{s.title}</span>)}</div></div>
       <div className="mt-auto flex flex-wrap gap-2 border-t border-slate-100 pt-3">
         <CreateModal triggerLabel="Tahrirlash" title={plan.name} buttonClass="btn-light"><PlanForm plan={plan} /></CreateModal>
         <ActionForm action={togglePlan.bind(null, plan.id, !plan.active)} submit={plan.active ? "Arxivlash" : "Faollashtirish"} confirm={plan.active ? "Bu tarif yangi obunalarda tanlanmaydi. Avvalgi obunalar saqlanadi." : undefined} className="inline" buttonClass="btn-light" />

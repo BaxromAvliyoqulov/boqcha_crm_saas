@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { validPlanFeatures } from "@/lib/plan-features";
 import { requirePlatformAdmin } from "@/lib/saas";
 import { createAdmin } from "@/lib/supabase/server";
 import { text, type ActionState } from "@/lib/action";
@@ -114,7 +115,12 @@ export async function savePlan(id: string | null, _: ActionState, data: FormData
   const priceText = text(data, "price").replace(/\s/g, "");
   const price = Number(priceText), duration_days = Number(text(data, "duration_days"));
   if (!name || name.length > 80 || description.length > 500 || !/^\d+$/.test(priceText) || !Number.isSafeInteger(price) || price > 999999999999 || !Number.isInteger(duration_days) || duration_days < 1 || duration_days > 3660) return { error: "Tarif nomi, narxi va muddatini tekshiring." };
-  const values = { name, description, price, duration_days };
+  const limits = ["max_children", "max_employees", "max_groups"].map((key) => text(data, key));
+  if (limits.some((v) => v !== "" && (!/^\d+$/.test(v) || Number(v) > 1000000))) return { error: "Limitlar 0–1 000 000 oralig'ida bo'lishi kerak." };
+  const [max_children, max_employees, max_groups] = limits.map((v) => v === "" ? null : Number(v));
+  const features = [...new Set(data.getAll("feature").map(String))];
+  if (!validPlanFeatures(features)) return { error: "Tarif funksiyalarining ruxsatlarini tekshiring." };
+  const values = { name, description, price, duration_days, max_children, max_employees, max_groups, features };
   const result = id ? await supabase.from("saas_plans").update(values).eq("id", id).select("id").maybeSingle()
     : await supabase.from("saas_plans").insert(values).select("id").single();
   if (result.error) return errorMessage(result.error);

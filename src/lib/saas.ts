@@ -5,9 +5,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "./supabase/server";
 import { fetchAll } from "./data";
 import { today } from "./format";
+import type { PlanFeature } from "./plan-features";
 
 export type AccountStatus = "platform" | "tenant" | "denied" | "suspended" | "pending" | "expired";
-export type Plan = { id: string; name: string; price: number; duration_days: number; description: string; active: boolean };
+export type Plan = { id: string; name: string; price: number; duration_days: number; description: string; active: boolean; max_children: number | null; max_employees: number | null; max_groups: number | null; features: PlanFeature[] };
 export type Subscription = { org_id: string; plan_id: string | null; status: "trial" | "active"; starts_on: string; ends_on: string | null; price: number; suspended: boolean };
 export type Organization = { id: string; name: string; contact_phone: string; created_at: string };
 export type Owner = { id: string; org_id: string; login: string; full_name: string; access_enabled: boolean };
@@ -42,7 +43,7 @@ export const stateLabels: Record<SubscriptionState, string> = {
 };
 
 export const listPlans = (db: SupabaseClient) => fetchAll<Plan>((a, b) =>
-  db.from("saas_plans").select("id,name,price,duration_days,description,active").order("name").order("id").range(a, b));
+  db.from("saas_plans").select("id,name,price,duration_days,description,active,max_children,max_employees,max_groups,features").order("name").order("id").range(a, b));
 export const listOrganizations = (db: SupabaseClient) => fetchAll<Organization>((a, b) =>
   db.from("organizations").select("id,name,contact_phone,created_at").order("created_at", { ascending: false }).order("id").range(a, b));
 export const listOwners = (db: SupabaseClient) => fetchAll<Owner>((a, b) =>

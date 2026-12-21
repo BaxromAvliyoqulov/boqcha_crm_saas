@@ -1,4 +1,5 @@
 import { requirePermission } from "@/lib/auth";
+import { hasPlanFeature } from "@/lib/plan-features";
 import { hasPermission } from "@/lib/permissions";
 import { dayInfo } from "@/lib/calendar";
 import { fetchAll, listChildren, listGroups, photoUrls } from "@/lib/data";
@@ -9,13 +10,14 @@ export default async function AttendancePage() {
   const { supabase, access } = await requirePermission("attendance.view");
   const day = today();
   const canManage = hasPermission(access, "attendance.manage");
+  const canFace = canManage && hasPlanFeature(access, "attendance.face");
   const info = dayInfo(day);
   const [all, groups, marks, faces] = await Promise.all([
     listChildren(supabase),
     listGroups(supabase),
     fetchAll<{ child_id: string; method: "face" | "manual"; marked_at: string }>((a, b) =>
       supabase.from("attendance").select("child_id, method, marked_at").eq("date", day).order("child_id").range(a, b)),
-    canManage ? fetchAll<{ child_id: string; embedding: number[] }>((a, b) =>
+    canFace ? fetchAll<{ child_id: string; embedding: number[] }>((a, b) =>
       supabase.from("child_faces").select("child_id, embedding").order("id").range(a, b)) : Promise.resolve([]),
   ]);
   const active = all.filter((c) => c.status === "active");
@@ -26,6 +28,7 @@ export default async function AttendancePage() {
   return (
     <Scanner
       canManage={canManage}
+      canFace={canFace}
       canViewChildren={hasPermission(access, "children.view")}
       canCreateChildren={hasPermission(access, "children.create")}
       date={day}

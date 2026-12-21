@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { hasPlanFeature } from "@/lib/plan-features";
 import { hasPermission, PERMISSION_SECTIONS, type AccessContext } from "@/lib/permissions";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -106,7 +107,10 @@ export function AppNav({
     const permission = PERMISSION_SECTIONS.find((section) => section.path === link.href)?.page;
     return permission && hasPermission(access, permission);
   });
-  if (role === "owner") desktopLinks.push({ href: "/roles", label: "Rollar", short: "Rollar", icon: "lock" });
+  if (role === "owner") {
+    if (hasPlanFeature(access, "roles.manage")) desktopLinks.push({ href: "/roles", label: "Rollar", short: "Rollar", icon: "lock" });
+    desktopLinks.push({ href: "/plan", label: "Mening tarifim", short: "Tarif", icon: "reports" });
+  }
   const priority = ["/", "/attendance", "/children", "/reports"];
   const mobilePrimary = [...desktopLinks].sort((a, b) => (priority.includes(a.href) ? priority.indexOf(a.href) : 4) - (priority.includes(b.href) ? priority.indexOf(b.href) : 4)).slice(0,4);
   const mobileSecondary = desktopLinks.filter((link) => !mobilePrimary.includes(link));

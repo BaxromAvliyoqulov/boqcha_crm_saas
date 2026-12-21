@@ -33,7 +33,7 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
       supabase.from("payments").select("id, amount, paid_on, note").eq("child_id", id)
         .order("paid_on", { ascending: false }).order("id").range(a, b)),
     supabase.from("attendance").select("date").eq("child_id", id).gte("date", start).lt("date", end).order("date"),
-    supabase.from("child_faces").select("id", { count: "exact", head: true }).eq("child_id", id),
+    supabase.rpc("child_face_counts", { child: id }).maybeSingle<{ face_count: number }>(),
     canManage
       ? supabase.from("charges").select("amount").eq("child_id", id).eq("period", "1970-01-01").maybeSingle<{ amount: number }>()
       : Promise.resolve({ data: null }),
@@ -41,7 +41,8 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
 
   const b = balances.get(id);
   const groupName = groups.find((g) => g.id === child.group_id)?.name ?? "Guruh";
-  const faceCount = faceCountRes.count ?? 0;
+  if (faceCountRes.error) throw new Error("Yuz ma'lumoti holatini yuklab bo'lmadi");
+  const faceCount = Number(faceCountRes.data?.face_count ?? 0);
   const attendedDates = (days.data ?? []).map((d) => d.date);
   const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
 

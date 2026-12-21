@@ -57,7 +57,7 @@ export function RoleForm({ role }: { role?: AccessRole }) {
           </fieldset>;
         })}
       </div>
-      <p className="text-xs text-slate-500">Login hisoblari, rol yaratish va rol biriktirish egasi tomonidan boshqariladi.</p>
+      <p className="text-xs text-slate-500">Xodim amaldagi roli va bog&apos;chaning tarifida ruxsat berilgan funksiyalardan foydalanadi.</p>
     </ActionForm>
   );
 }

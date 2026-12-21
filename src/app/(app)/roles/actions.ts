@@ -22,7 +22,7 @@ function refreshRoles() {
 }
 
 export async function addRole(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, profile } = await requireOwner();
+  const { supabase, profile } = await requireOwner("roles.manage");
   const value = fields(data);
   if (!value) return { error: "Rol nomini, sahifalar va guruhlar ruxsatini tekshiring." };
   const { data: role, error } = await supabase.from("access_roles").insert({ ...value, org_id: profile.org_id }).select("id").single();
@@ -32,7 +32,7 @@ export async function addRole(_: ActionState, data: FormData): Promise<ActionSta
 }
 
 export async function saveRole(id: string, _: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requireOwner("roles.manage");
   const value = fields(data);
   if (!value) return { error: "Rol nomini, sahifalar va guruhlar ruxsatini tekshiring." };
   const { data: role, error } = await supabase.from("access_roles").update(value).eq("id", id).select("id").maybeSingle();
@@ -43,7 +43,7 @@ export async function saveRole(id: string, _: ActionState, data: FormData): Prom
 }
 
 export async function toggleRole(id: string, active: boolean): Promise<ActionState> {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requireOwner("roles.manage");
   const { data, error } = await supabase.from("access_roles").update({ active }).eq("id", id).is("system_key", null).select("id").maybeSingle();
   if (error?.code === "23514") return { error: "Avval ushbu rol biriktirilgan xodimlarga boshqa rol bering." };
   if (error) return dbError(error);

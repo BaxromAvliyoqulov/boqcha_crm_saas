@@ -51,6 +51,7 @@ const CONFIRM_FRAMES = 3;
 
 export function Scanner({
   canManage,
+  canFace,
   canViewChildren,
   canCreateChildren,
   date,
@@ -62,6 +63,7 @@ export function Scanner({
   faces,
 }: {
   canManage: boolean;
+  canFace: boolean;
   canViewChildren: boolean;
   canCreateChildren: boolean;
   date: string;
@@ -270,7 +272,7 @@ export function Scanner({
           </div>
           <p className="mt-0.5 text-sm text-slate-500">{dateLabel} · {inGroup.length} ta faol bola</p>
         </div>
-        {canManage && <div className="flex flex-wrap gap-2">
+        {canFace && <div className="flex flex-wrap gap-2">
           <button
             className="btn"
             onClick={() => {
@@ -411,14 +413,14 @@ export function Scanner({
         </button>
       </section>
 
-      {savedFaceCount === 0 && inGroup.length > 0 && (
+      {canFace && savedFaceCount === 0 && inGroup.length > 0 && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-sm text-amber-800">
           Bu guruhda hali hech bir bolada yuz surati saqlanmagan.{" "}
           <Link href="/children" className="font-semibold underline">Bolalar</Link> bo&apos;limidan rasm qo&apos;shing.
         </div>
       )}
 
-      {camera && (
+      {camera && canFace && (
         <div
           role="dialog"
           aria-modal="true"

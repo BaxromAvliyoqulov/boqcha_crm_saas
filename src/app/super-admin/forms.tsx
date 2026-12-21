@@ -8,6 +8,7 @@ import { CustomSelect } from "@/components/custom-select";
 import type { Plan, Subscription } from "@/lib/saas";
 import { money } from "@/lib/format";
 import { createOrganization, savePlan, saveSubscription } from "./actions";
+import { PlanFeatures, PlanLimits } from "./plan-options";
 
 export function OwnerFields() {
   return <>
@@ -18,9 +19,11 @@ export function OwnerFields() {
 }
 
 function PlanOptions({ plans, selected, change }: { plans: Plan[]; selected: string; change: (id: string) => void }) {
+  const plan = plans.find((p) => p.id === selected);
   return <div className="label">Tarif
     <CustomSelect name="plan_id" ariaLabel="Tarif" value={selected} onChange={change} required
       options={plans.map((p) => ({ value: p.id, label: p.name + " · " + money(p.price) + " / " + p.duration_days + " kun" }))} />
+    {plan && <p className="text-xs font-normal text-slate-500">Bolalar: {plan.max_children ?? "∞"} · Xodimlar: {plan.max_employees ?? "∞"} · Guruhlar: {plan.max_groups ?? "∞"}</p>}
   </div>;
 }
 
@@ -55,6 +58,8 @@ export function PlanForm({ plan }: { plan?: Plan }) {
     <div className="grid gap-3 sm:grid-cols-2"><label className="label">Narx (so&apos;m)<MoneyInput name="price" defaultValue={String(plan?.price ?? 0)} required /></label>
       <label className="label">Muddat (kun)<input className="input" type="number" name="duration_days" min={1} max={3660} defaultValue={plan?.duration_days ?? 30} required /></label></div>
     <label className="label">Ta&apos;rif<textarea rows={3} className="input" name="description" defaultValue={plan?.description} maxLength={500} /></label>
+    <PlanLimits plan={plan} />
+    <PlanFeatures plan={plan} />
   </ActionForm>;
 }
 

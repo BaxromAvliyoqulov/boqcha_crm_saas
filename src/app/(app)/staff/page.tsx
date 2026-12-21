@@ -2,6 +2,9 @@ import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { CreateModal } from "@/components/create-modal";
 import { PasswordInput } from "@/components/password-input";
+import { hasPlanFeature } from "@/lib/plan-features";
+import { resourceQuota } from "@/lib/plan-quota";
+import { quotaFull, QuotaNotice } from "@/components/quota-notice";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { listGroups } from "@/lib/data";
@@ -66,15 +69,16 @@ function SummaryCard({ label, value, tone = "slate" }: { label: string; value: s
 export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
   const { supabase, access, profile } = await requirePermission("staff.view");
   const canManage = hasPermission(access,"staff.manage");
-  const owner = profile.role === "owner";
+  const owner = profile.role === "owner" && hasPlanFeature(access, "staff.accounts");
   const params = await searchParams;
   const tab = params.tab === "positions" ? "positions" : "employees";
   const q = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";
   const positionId = typeof params.position === "string" ? params.position : "";
   const status = params.status === "archived" || params.status === "all" ? params.status : "active";
-  const [employees, positions, accounts, groups, links, roles] = await Promise.all([
+  const [employees, positions, accounts, groups, links, roles, quota] = await Promise.all([
     listEmployees(supabase), listEmployeePositions(supabase), listStaffAccounts(supabase),
     listGroups(supabase), listStaffGroupLinks(supabase), listAccessRoles(supabase),
+    canManage ? resourceQuota(supabase, "employees") : Promise.resolve(null),
   ]);
   const roleById = new Map(roles.map((role) => [role.id, role]));
   const accountById = new Map(accounts.map((account) => [account.id, account]));
@@ -94,12 +98,13 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
         <div><h1>Xodimlar</h1><p className="mt-0.5 text-sm text-slate-500">Xodimlar, lavozimlar, kirish huquqlari va maosh</p></div>
         <div className="flex flex-wrap items-center gap-2">
           {hasPermission(access,"expenses.view") && <Link href="/expenses?tab=salary" className="btn-light">Maosh hisob-kitobi</Link>}
-          {owner && <Link href="/roles" className="btn-light">Rollar va ruxsatlar</Link>}
-          {canManage && activePositions.length > 0 && <CreateModal triggerLabel="+ Yangi xodim" title="Yangi xodim" subtitle="Lavozim va maoshni belgilang. Kirish huquqi xodim kartasidan sozlanadi.">
+          {profile.role === "owner" && hasPlanFeature(access, "roles.manage") && <Link href="/roles" className="btn-light">Rollar va ruxsatlar</Link>}
+          {canManage && !quotaFull(quota) && activePositions.length > 0 && <CreateModal triggerLabel="+ Yangi xodim" title="Yangi xodim" subtitle="Lavozim va maoshni belgilang. Kirish huquqi xodim kartasidan sozlanadi.">
             <EmployeeForm positions={positions} />
           </CreateModal>}
         </div>
       </header>
+      <QuotaNotice quota={quota} />
 
       <nav aria-label="Xodimlar bo'limlari" className="flex gap-1 rounded-2xl border border-slate-200 bg-white p-1.5">
         <Link href="/staff" aria-current={tab === "employees" ? "page" : undefined} className={`rounded-xl px-4 py-2 text-sm font-semibold ${tab === "employees" ? "bg-indigo-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}>Xodimlar ro&apos;yxati</Link>

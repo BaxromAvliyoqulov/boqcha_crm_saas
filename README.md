@@ -76,6 +76,13 @@ Supabase bepul tarifi uzoq ishlatilmasa to'xtab qoladi va zaxira nusxa cheklanga
 - Tarif narxi va obuna muddati boshqaruv panelida belgilanadi. Obuna tugash kuni ham faol; keyingi kundan kirish bloklanadi. Oldindan hisoblangan davrlar saqlanadi. Tarif arxivlanganda avvalgi obunalar amal qiladi; yangi obunaga yoki uzaytirishga arxiv tarif tanlanmaydi.
 - Tariflar va subscription yozuvlari platforma administratoriga tegishli. Bog'cha egasi va xodimlari obuna holatidan kelib chiqib RLS darajasida cheklanadi. Administrator obuna davrini kelishilgan to'lov asosida qo'lda uzaytiradi.
 
+## Tarif limitlari va funksiyalar
+
+- `20261224000000_plan_entitlements.sql` migratsiyasi tariflarga faol bolalar, faol xodimlar va jami guruhlar limitlarini qo'shadi. Bo'sh limit cheklanmagan. 0 yangi faol yozuv yaratishni bloklaydi.
+- Super admin tarif formasi orqali 24 ta funksiya va bo'lim ruxsatini boshqaradi. Xodimga samarali ruxsat — uning roli va tarif funksiyalarining kesishmasi. Xodim loginlari o'chirilsa, egasi kirishi saqlanadi.
+- Mavjud tariflar boshlanishda cheklanmagan va barcha funksiyalari mavjud. Tarifdagi o'zgarishlar unga ulangan obunalarga darhol ta'sir qiladi, obunaning saqlangan narxi va avvalgi ma'lumotlar saqlanadi.
+- Tarif pasaytirilganda ortiqcha yozuvlar o'chirilmaydi. Qo'shish va arxivdan qayta faollashtirish limit bo'yicha RLS hamda triggerlar bilan tekshiriladi. Egasi **Mening tarifim** sahifasidan foydalanish holatini ko'radi.
+
 ## Sinov (bog'chada albatta)
 - [ ] Haqiqiy telefonda va yorug'likda 5-10 bola bilan yuz tanishni tekshirish
 - [ ] O'xshash bolalar (egizaklar) noto'g'ri tanilmasligini tekshirish

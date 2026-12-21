@@ -1,3 +1,5 @@
+import type { PlanFeature } from "./plan-features";
+
 /** Stable capabilities checked by the application and the database. Role names are tenant data. */
 export const PERMISSION_SECTIONS = [
   { title: "Bosh sahifa", page: "dashboard.view", path: "/", actions: [] },
@@ -32,7 +34,7 @@ export const PERMISSION_SECTIONS = [
 export type PagePermission = (typeof PERMISSION_SECTIONS)[number]["page"];
 export type Permission = PagePermission | (typeof PERMISSION_SECTIONS)[number]["actions"][number]["key"];
 export type GroupScope = "all" | "assigned";
-export type AccessContext = { role_name: string; permissions: Permission[]; group_scope: GroupScope };
+export type AccessContext = { role_name: string; permissions: Permission[]; group_scope: GroupScope; plan_features: PlanFeature[] };
 
 export const ALL_PERMISSIONS: Permission[] = PERMISSION_SECTIONS.flatMap((s) => [s.page, ...s.actions.map((a) => a.key)]);
 export const ALL_GROUP_PERMISSIONS: Permission[] = ["dashboard.view", "reports.view", "groups.manage", "staff.view"];

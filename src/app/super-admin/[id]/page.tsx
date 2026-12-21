@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { CreateModal } from "@/components/create-modal";
+import { PlanUsageCards } from "@/components/plan-usage";
+import type { PlanUsage } from "@/lib/plan-features";
 import { PasswordInput } from "@/components/password-input";
 import { requirePlatformAdmin, listPlans, subscriptionState, type Organization, type Owner, type Subscription } from "@/lib/saas";
 import { date, money, today } from "@/lib/format";
@@ -15,14 +17,15 @@ type Event = { id: number; previous: Subscription | null; current: Subscription;
 export default async function OrganizationPage({ params }: PageProps<"/super-admin/[id]">) {
   const { id } = await params;
   const { supabase } = await requirePlatformAdmin();
-  const [orgRes, ownerRes, subRes, plans, eventRes] = await Promise.all([
+  const [orgRes, ownerRes, subRes, plans, eventRes, usageRes] = await Promise.all([
     supabase.from("organizations").select("id,name,contact_phone,created_at").eq("id", id).maybeSingle<Organization>(),
     supabase.from("profiles").select("id,org_id,full_name,login,access_enabled").eq("org_id", id).eq("role", "owner").returns<Owner[]>(),
     supabase.from("saas_subscriptions").select("org_id,plan_id,status,starts_on,ends_on,price,suspended").eq("org_id", id).maybeSingle<Subscription>(),
     listPlans(supabase),
     supabase.from("saas_subscription_events").select("id,previous,current,created_at").eq("org_id", id).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(30).returns<Event[]>(),
+    supabase.rpc("saas_org_usage", { organization: id }),
   ]);
-  if (orgRes.error || ownerRes.error || subRes.error || eventRes.error) throw new Error("Bog'cha ma'lumotlarini yuklab bo'lmadi");
+  if (orgRes.error || ownerRes.error || subRes.error || eventRes.error || usageRes.error) throw new Error("Bog'cha ma'lumotlarini yuklab bo'lmadi");
   const org = orgRes.data, subscription = subRes.data;
   if (!org || !subscription) notFound();
   const owners = ownerRes.data ?? [], events = eventRes.data ?? [];
@@ -31,6 +34,7 @@ export default async function OrganizationPage({ params }: PageProps<"/super-adm
   const nameForPlan = (planId: string | null) => plans.find((p) => p.id === planId)?.name ?? "Muddatsiz";
   return <>
     <header className="flex flex-wrap items-center justify-between gap-3"><div><Link href="/super-admin" className="text-sm font-semibold text-indigo-600">← Bog&apos;chalar</Link><h1 className="mt-2">{org.name}</h1><p className="mt-1 text-sm text-slate-500">Ro&apos;yxatdan o&apos;tgan {date(org.created_at)}</p></div><StatusBadge status={subscriptionState(subscription)} /></header>
+    {usageRes.data && <section className="grid gap-3"><h2>Tarif limitlaridan foydalanish</h2><PlanUsageCards usage={usageRes.data as PlanUsage} /></section>}
     <div className="grid gap-4 xl:grid-cols-3">
       <section className="card grid gap-4 p-5 xl:col-span-2"><header className="flex flex-wrap items-start justify-between gap-2"><div><h2>Obuna va tarif</h2><p className="mt-1 text-sm text-slate-500">{plan?.name ?? "Mavjud muddatsiz obuna"}</p></div>
         {activePlans.length > 0 && <CreateModal triggerLabel="Tarif / obunani sozlash" title="Obunani tahrirlash" buttonClass="btn-light"><SubscriptionForm org={id} subscription={subscription} plans={activePlans} day={today()} /></CreateModal>}</header>

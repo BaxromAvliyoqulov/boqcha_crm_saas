@@ -5,6 +5,8 @@ import { FaceCapture } from "@/components/face-capture";
 import { MoneyInput } from "@/components/money-input";
 import { NameInput } from "@/components/name-input";
 import { PhoneInput } from "@/components/phone-input";
+import { resourceQuota } from "@/lib/plan-quota";
+import { quotaFull, QuotaNotice } from "@/components/quota-notice";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { listGroups } from "@/lib/data";
@@ -12,7 +14,7 @@ import { createChild } from "../actions";
 
 export default async function NewChildPage() {
   const { supabase, access } = await requirePermission("children.create");
-  const groups = await listGroups(supabase);
+  const [groups, quota] = await Promise.all([listGroups(supabase), resourceQuota(supabase, "children")]);
 
   return (
     <div className="grid gap-5">
@@ -23,13 +25,14 @@ export default async function NewChildPage() {
           </Link>
           <h1>Yangi bola qo&apos;shish</h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            Asosiy ma&apos;lumotlarni kiriting va xohlasangiz yuz suratini darhol oling
+            {hasPermission(access, "children.face") ? "Asosiy ma’lumotlarni kiriting va xohlasangiz yuz suratini oling" : "Asosiy ma’lumotlarni kiriting"}
           </p>
         </div>
         <Link href="/children" className="btn-light">Bekor qilish</Link>
       </div>
 
-      {groups.length === 0 ? (
+      <QuotaNotice quota={quota} />
+      {quotaFull(quota) ? null : groups.length === 0 ? (
         <div className="card grid justify-items-center gap-3 py-10 text-center">
           <p className="text-sm font-medium text-slate-600">
             Bola qo&apos;shishdan oldin kamida bitta guruh yaratish kerak.

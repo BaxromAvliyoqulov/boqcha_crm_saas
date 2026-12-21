@@ -6,7 +6,7 @@ import { toggleRole } from "./actions";
 import { RoleForm } from "./role-form";
 
 export default async function RolesPage({ searchParams }: PageProps<"/roles">) {
-  const { supabase } = await requireOwner();
+  const { supabase } = await requireOwner("roles.manage");
   const params = await searchParams;
   const [roles, accounts] = await Promise.all([listAccessRoles(supabase), listStaffAccounts(supabase)]);
   const creating = params.new === "1";

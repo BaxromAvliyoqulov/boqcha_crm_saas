@@ -1,3 +1,5 @@
+import { resourceQuota } from "@/lib/plan-quota";
+import { quotaFull, QuotaNotice } from "@/components/quota-notice";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { fetchAll, getBalances, listChildren, listGroups, photoUrls } from "@/lib/data";
@@ -13,14 +15,15 @@ export default async function ChildrenPage({ searchParams }: PageProps<"/childre
 
   const { supabase, access } = await requirePermission("children.view");
   const day = today();
-  const [all, groups, balances, faceRows, todayMarks] = await Promise.all([
+  const [all, groups, balances, faceRows, todayMarks, quota] = await Promise.all([
     listChildren(supabase),
     listGroups(supabase),
     getBalances(supabase),
     fetchAll<{ child_id: string }>((a, b) =>
-      supabase.from("child_faces").select("child_id").order("id").range(a, b)),
+      supabase.rpc("child_face_counts").select("child_id").order("child_id").range(a, b)),
     fetchAll<{ child_id: string; marked_at: string }>((a, b) =>
       supabase.from("attendance").select("child_id, marked_at").eq("date", day).order("child_id").range(a, b)),
+    hasPermission(access, "children.create") ? resourceQuota(supabase, "children") : Promise.resolve(null),
   ]);
   const photos = await photoUrls(supabase, all.map((c) => c.photo_path));
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
@@ -48,13 +51,13 @@ export default async function ChildrenPage({ searchParams }: PageProps<"/childre
   });
 
   return (
-    <ChildrenList
+    <div className="grid gap-4"><QuotaNotice quota={quota} /><ChildrenList
       rows={rows}
-      canCreate={hasPermission(access, "children.create")}
+      canCreate={hasPermission(access, "children.create") && !quotaFull(quota)}
       groups={groups}
       initialFilter={initialFilter}
       initialGroup={group}
       initialQuery={q}
-    />
+    /></div>
   );
 }

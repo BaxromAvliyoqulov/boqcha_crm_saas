@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { CreateModal } from "@/components/create-modal";
+import { resourceQuota } from "@/lib/plan-quota";
+import { quotaFull, QuotaNotice } from "@/components/quota-notice";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { fetchAll, listGroups } from "@/lib/data";
@@ -10,11 +12,12 @@ import { createGroup, deleteGroup, saveGroup } from "./actions";
 export default async function GroupsPage() {
   const { supabase, access } = await requirePermission("groups.view");
   const canManage = hasPermission(access, "groups.manage");
-  const [groups, counts, teachers, links] = await Promise.all([
+  const [groups, counts, teachers, links, quota] = await Promise.all([
     listGroups(supabase),
     supabase.rpc("group_child_counts"),
     fetchAll<{ id: string; full_name: string; access_enabled: boolean }>((a, b) => supabase.from("profiles").select("id,full_name,access_enabled").eq("role", "teacher").order("full_name").order("id").range(a, b)),
     listStaffGroupLinks(supabase),
+    canManage ? resourceQuota(supabase, "groups") : Promise.resolve(null),
   ]);
 
   const enabledIds = new Set(teachers.filter((t) => t.access_enabled).map((t) => t.id));
@@ -35,7 +38,7 @@ export default async function GroupsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {hasPermission(access, "staff.view") && <Link href="/staff" className="btn-light">Xodimlar</Link>}
-          {canManage && <CreateModal
+          {canManage && !quotaFull(quota) && <CreateModal
             triggerLabel="+ Yangi guruh"
             title="Yangi guruh yaratish"
             subtitle="Guruh nomini kiriting — keyin xodim biriktirish mumkin"
@@ -49,6 +52,7 @@ export default async function GroupsPage() {
           </CreateModal>}
         </div>
       </header>
+      <QuotaNotice quota={quota} />
 
       {/* test.me-style watermark KPI cards */}
       <section className="grid grid-cols-3 gap-3">

@@ -11,7 +11,7 @@ function refreshStaff() {
 }
 
 async function ownEmployee(id: string) {
-  const { supabase, profile } = await requireOwner();
+  const { supabase, profile } = await requireOwner("staff.accounts");
   const { data, error } = await supabase.from("employees").select("id,profile_id,active")
     .eq("id", id).eq("org_id", profile.org_id).maybeSingle();
   return { supabase, profile, employee: data, error };
