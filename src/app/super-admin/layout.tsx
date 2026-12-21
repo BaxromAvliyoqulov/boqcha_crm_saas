@@ -11,6 +11,7 @@ export default async function SuperAdminLayout({ children }: { children: React.R
         <Link className="rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800" href="/super-admin">Bog&apos;chalar</Link>
         <Link className="rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800" href="/super-admin?tab=plans">Tariflar</Link>
         <Link className="rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800" href="/super-admin/payments">To‘lovlar</Link>
+        <Link className="rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800" href="/super-admin/bot">Bot adminlari</Link>
       </nav>
       <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-800 pt-4 md:absolute md:right-5 md:bottom-6 md:left-5"><div className="min-w-0"><p className="truncate text-sm font-semibold">{admin.full_name}</p><p className="text-xs text-slate-400">Platforma administratori</p></div><form action={signOutPlatform}><button className="rounded-lg border border-slate-700 px-2 py-2 text-xs hover:bg-slate-800">Chiqish</button></form></div>
     </aside>

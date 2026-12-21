@@ -118,3 +118,7 @@ Egasi “Mening tarifim”dan yoki limitning kamida 80 foizi band bo‘lganda so
 Alohida botni productiondagi “Botni ulash” orqali ulang. Ko‘rsatilgan buyruqni botga o‘z shaxsiy chatingizda yuboring, so‘ng tokenni panelga kiriting. Bot siri va token billing_config jadvalida serverga yopiq holda saqlanadi. Baza administratori ularni o‘qiy oladi. Maxfiy ma’lumotlarni loglarga chiqarmang. Botni almashtirish uchun avval uzing. Muammo bo‘lsa BotFather orqali tokenni bekor qiling.
 
 Administrator hisobga pul tushganini tekshiradi. Bir xil tarif ID uzayadi, boshqa variant tanlansa tasdiq kunidan yangi muddat boshlanadi. Rad etilgan yoki eskirgan to‘lov avtomatik faollashmaydi. Telegramga yetib bormagan chekni paneldan qayta yuboring. Qaror va obuna bitta tranzaksiyada saqlanadi. Orqaga qaytishda botni uzib, ochiq cheklar va tarixni saqlang.
+
+## Bot adminlari
+
+Super admin → Bot adminlari orqali asosiy hisobni ulang. Faqat bot egasi botni uzadi yoki yordamchini boshqaradi. Yordamchi taklifini shaxsiy kanalda bering. Taklif 15 daqiqa amal qiladi. Botga buyruq kelgach hisobni tekshirib, xabarlarni alohida yoqing. Yordamchilarga chek va mijoz kontaktlarisiz qisqa xabar yuboriladi. Telegram qarorlarini faqat asosiy chat qabul qiladi. Bot uzilganda yordamchilar va takliflar bekor bo‘ladi.

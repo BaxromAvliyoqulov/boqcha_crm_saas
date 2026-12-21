@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import Image from "next/image";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
@@ -9,7 +8,7 @@ import { createAdmin } from "@/lib/supabase/server";
 import { money, date, today, time } from "@/lib/format";
 import { reference, states, type Payment } from "@/lib/payment";
 import { fetchAll } from "@/lib/data";
-import { configure, connect, disconnect, resend, review } from "./actions";
+import { configure, resend, review } from "./actions";
 
 export default async function Payments({searchParams}:PageProps<"/super-admin/payments">) {
   await requirePlatformAdmin();
@@ -29,21 +28,11 @@ export default async function Payments({searchParams}:PageProps<"/super-admin/pa
   const filtered = rows.filter(r=>(!filter || r.state===filter) && (!query || [reference(r.id),r.org_name,r.plan_name,r.owner_name,r.phone,r.phone.replaceAll(" ","")].join(" ").toLowerCase().includes(query)));
   const page = Math.max(1, Math.min(Math.ceil(filtered.length/20), Math.floor(Number(params.page)) || 1));
   const link = (page:number)=>"/super-admin/payments?"+new URLSearchParams({q:query,state:filter,page:String(page)});
-  const code = "/start " + randomBytes(12).toString("hex");
   return <>
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div><h1>To‘lovlar</h1><p className="text-sm text-slate-500">Obuna tushumlari va mijozlarning cheklari</p></div>
       <div className="flex flex-wrap gap-2">
-        <CreateModal triggerLabel={paired ? "Telegram · Ulangan" : "Botni ulash"} title="Telegram bot" buttonClass="btn-light">
-          {paired ? <ActionForm action={disconnect} submit="Botni uzish" confirm="Telegram orqali tasdiqlash to‘xtatilsinmi?"><p>Cheklar ulangan shaxsiy chatga yuboriladi.</p></ActionForm> :
-          <ActionForm action={connect.bind(null,code)} submit="Botni ulash" closeOnSuccess className="grid gap-3 text-sm">
-            <p>1. Telegramda <a href="https://t.me/BotFather" target="_blank" rel="noreferrer" className="text-indigo-700">@BotFather</a> orqali /newbot bilan alohida bot yarating.</p>
-            <p>2. Yangi botingizga o‘z Telegram hisobingizdan shu buyruqni yuboring. Uni boshqalarga bermang.</p>
-            <code className="select-all rounded-lg bg-indigo-50 p-3 text-indigo-800">{code}</code>
-            <label className="label">3. BotFather bergan token<input className="input" name="token" type="password" autoComplete="off" required /></label>
-            <p>Ulangan chatga mijoz raqami va cheki keladi. Faqat shu shaxsiy chatdan tasdiqlash mumkin.</p>
-          </ActionForm>}
-        </CreateModal>
+        <Link href="/super-admin/bot" className="btn-light">{paired ? "Bot adminlari" : "Botni ulash"}</Link>
         <CreateModal triggerLabel="To‘lov va aloqa" title="To‘lov va aloqa sozlamalari">
           <ActionForm action={configure} submit="Saqlash" closeOnSuccess className="grid gap-3">
             <label className="label">Yordam telefoni<PhoneInput name="phone" defaultValue={config.phone}/></label>

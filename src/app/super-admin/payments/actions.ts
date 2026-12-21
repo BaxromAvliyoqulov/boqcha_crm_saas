@@ -14,6 +14,7 @@ function refresh() {
   revalidatePath("/super-admin/payments");
   revalidatePath("/super-admin");
   revalidatePath("/login");
+  revalidatePath("/super-admin/bot");
 }
 
 export async function review(id:string, approve:boolean):Promise<ActionState> {
@@ -62,7 +63,7 @@ export async function connect(code:string, _:ActionState, form:FormData):Promise
   const db = createAdmin();
   const {data: existing,error: readError} = await db.from("billing_config").select("bot_token,secret").eq("id",1).single();
   if (readError) return {error:issue("bot.config")};
-  if (existing.bot_token && existing.bot_token !== token) return {error:"Avval eski botni uzing."};
+  if (existing.bot_token) return {error:"Avval eski botni uzing."};
 
   const url = "https://" + host + "/api/telegram";
   const hook = await telegram(token,"getWebhookInfo",{});
@@ -75,17 +76,18 @@ export async function connect(code:string, _:ActionState, form:FormData):Promise
   const chat = String(match.message.chat.id);
   const secret = existing.secret ?? randomBytes(32).toString("hex");
   if (!await telegram(token,"setWebhook",{url,secret_token:secret,allowed_updates:["callback_query","message"]})) return {error:"Telegram webhook ulanmagan."};
-  const {error} = await db.from("billing_config").update({bot_token:token,secret,chat_id:chat,admin_id:admin.id}).eq("id",1);
+  const {error} = await db.from("billing_config").update({bot_token:token,secret,chat_id:chat,admin_id:admin.id}).eq("id",1).is("bot_token",null).select("id").single();
   if (error) return {error:issue("bot.save")};
   refresh();
   return {ok:"Telegram bot ulandi."};
 }
 
 export async function disconnect():Promise<ActionState> {
-  await requirePlatformAdmin();
+  const {admin} = await requirePlatformAdmin();
   const db = createAdmin();
-  const {data} = await db.from("billing_config").select("bot_token").eq("id",1).single();
-  const {error} = await db.from("billing_config").update({bot_token:null,secret:null,chat_id:null,admin_id:null}).eq("id",1);
+  const {data} = await db.from("billing_config").select("bot_token").eq("id",1).eq("admin_id",admin.id).single();
+  if (!data?.bot_token) return {error:"Faqat bot egasi ulanishni uzishi mumkin."};
+  const {error} = await db.from("billing_config").update({bot_token:null,secret:null,chat_id:null,admin_id:null}).eq("id",1).eq("admin_id",admin.id).select("id").single();
   if (error) return {error:issue("bot.disconnect")};
   refresh();
   if (data?.bot_token && !await telegram(data.bot_token,"deleteWebhook",{})) return {error:"Kirish yopildi. Telegramda webhookni tekshiring."};

@@ -59,6 +59,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/20261224000000_plan_entitlements.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261225000000_upgrade_requests.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261226000000_billing.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261227000000_bot_helpers.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -660,4 +661,16 @@ describe("Payment approvals", () => {
     expect(await admin(decide(202,false))).toEqual([{result:"rejected"}]);
     expect(await admin(decide(202))).toEqual([{result:"rejected"}]);
   });
+});
+
+it("bot helpers start disabled, cannot be read by tenants and reset on unlink",async()=>{
+  await admin(`update billing_config set admin_id='${id(120)}',chat_id='1'`);
+  await admin(`insert into bot_helpers(owner_id,label,invite,expires_at) values ('${id(120)}','QA','code',now()+interval '15 minutes')`);
+  await expect(as(OWNER,"select * from bot_helpers")).rejects.toThrow(/permission denied/);
+  await expect(admin("update bot_helpers set enabled=true")).rejects.toThrow(/check constraint/);
+  await admin("update bot_helpers set chat_id='2',invite=null");
+  expect(await admin("select enabled from bot_helpers")).toEqual([{enabled:false}]);
+  await admin("update bot_helpers set enabled=true");
+  await admin("update billing_config set chat_id=null,admin_id=null");
+  expect(await admin("select * from bot_helpers")).toEqual([]);
 });

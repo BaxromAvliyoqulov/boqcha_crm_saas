@@ -1,3 +1,4 @@
+import { helperRequest } from "@/lib/bot-helper";
 import { timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createAdmin } from "@/lib/supabase/server";
@@ -12,6 +13,16 @@ export async function POST(request: Request) {
   if (error) return new Response(null,{status:503});
   if (!cfg?.secret || !cfg.admin_id || !timingSafeEqual(Buffer.from(secret),Buffer.from(cfg.secret))) return new Response(null,{status:403});
   const update = await request.json().catch(() => null);
+  const helper = helperRequest(update?.message,cfg.chat_id);
+  if (helper) {
+    // Claiming a code never enables delivery. The owner must verify the account.
+    const {error: claimError} = await createAdmin().from("bot_helpers")
+      .update({chat_id:helper.chat,account:helper.account,invite:null,enabled:false})
+      .eq("owner_id",cfg.admin_id).eq("invite",helper.code).is("chat_id",null).gt("expires_at",new Date().toISOString());
+    if (claimError && claimError.code !== "23505") return new Response(null,{status:503});
+    revalidatePath("/super-admin/bot");
+    return Response.json({ok:true});
+  }
   const q = update?.callback_query;
   if (!q) return Response.json({ok:true});
   const item = parseDecision(q,cfg.chat_id);

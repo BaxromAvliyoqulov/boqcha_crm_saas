@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdmin } from "./supabase/server";
-import { caption, type Payment } from "./payment";
+import { money } from "./format";
+import { caption, reference, type Payment } from "./payment";
 import { issue } from "./billing";
 
 export async function telegram(token: string, method: string, body: FormData | Record<string, unknown>) {
@@ -38,5 +39,13 @@ export async function notifyPayment(id: string) {
   if (!await telegram(cfg.bot_token,"sendDocument",form)) return false;
   const { error } = await db.from("saas_payments").update({notified:true}).eq("id",id);
   if (error) issue("delivery");
+  // Missing helper settings or a failed secondary send must not replay the owner's receipt.
+  const {data: helpers,error: readError} = await db.from("bot_helpers").select("chat_id")
+    .eq("owner_id",cfg.admin_id).eq("enabled",true).neq("chat_id",cfg.chat_id);
+  if (readError) issue("helpers.read");
+  await Promise.all((helpers ?? []).map(h=>telegram(cfg.bot_token,"sendMessage",{
+    chat_id:h.chat_id, protect_content:true,
+    text:["🔔 Yangi to‘lov "+reference(p.id),p.plan_name+" · "+p.days+" kun",money(p.price),"Tasdiqlash asosiy administratorda."].join("\n"),
+  })));
   return !error;
 }
