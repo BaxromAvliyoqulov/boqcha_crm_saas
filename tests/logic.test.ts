@@ -58,6 +58,8 @@ describe("formatlar", () => {
     expect(formatUzPhone("998990746257")).toBe("+998 99 074 62 57");
     expect(formatUzPhone("901234567")).toBe("+998 90 123 45 67");
     expect(normalizeUzPhone("90 123 45 67")).toBe("+998 90 123 45 67");
+    expect(normalizeUzPhone("+998 90 123 45 67")).toBe("+998 90 123 45 67");
+    expect(normalizeUzPhone("+998 +998 90 123 45 67")).toBeNull();
     expect(normalizeUzPhone("90123")).toBeNull();
   });
   it("ism tozalash", () => {

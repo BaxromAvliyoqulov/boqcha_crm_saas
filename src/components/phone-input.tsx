@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type InputHTMLAttributes } from "react";
-import { formatUzPhone } from "@/lib/format";
+import { formatUzPhone, normalizeUzPhone } from "@/lib/format";
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "defaultValue" | "onChange"> & {
   defaultValue?: string;
@@ -16,8 +16,12 @@ export function PhoneInput({ defaultValue = "", className = "", ...props }: Prop
       type="tel"
       inputMode="tel"
       value={value}
-      onFocus={() => {
-        if (!value) setValue("+998 ");
+      onPaste={(event) => {
+        const phone = normalizeUzPhone(event.clipboardData.getData("text"));
+        if (phone) {
+          event.preventDefault();
+          setValue(phone);
+        }
       }}
       onBlur={() => {
         if (value.replace(/\D/g, "") === "998") setValue("");

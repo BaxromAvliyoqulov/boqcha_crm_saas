@@ -13,7 +13,7 @@ export async function BillingNotice({org}: {org:string}) {
   const end = subscription.data?.ends_on;
   const left = end ? (Date.parse(end)-Date.parse(today()))/86400000 : Infinity;
   const p = latest.data;
-  const recent = p && (p.state==="pending" || (p.decided_at && Date.now()-Date.parse(p.decided_at)<86400000));
+  const recent = p && (p.state==="pending" || (p.decided_at && today(new Date(p.decided_at)) === today()));
   if (!recent && left>7) return null;
   return <aside role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950 print:hidden">
     <div>{p && recent && <p className="font-semibold">{reference(p.id)} · {p.plan_name} · {states[p.state]}{p.state==="rejected" && " — Yordam xizmatiga murojaat qiling."}</p>}

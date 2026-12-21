@@ -13,6 +13,7 @@ import { states } from "@/lib/payment";
 function refresh() {
   revalidatePath("/super-admin/payments");
   revalidatePath("/super-admin");
+  revalidatePath("/login");
 }
 
 export async function review(id:string, approve:boolean):Promise<ActionState> {
