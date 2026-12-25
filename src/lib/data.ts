@@ -1,4 +1,5 @@
 import "server-only";
+import {today} from "./format";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 /** Supabase bir so'rovda ko'pi bilan 1000 qator qaytaradi; hammasini bo'lib oladi. */
@@ -17,6 +18,7 @@ export async function fetchAll<T>(
 export type Child = {
   id: string;
   group_id: string;
+  billing_from:string;
   admitted_on:string;
   first_bill:string;
   second_phone:string;
@@ -39,10 +41,14 @@ export type Group = { id: string; name: string };
 export const listGroups = (db: SupabaseClient) =>
   fetchAll<Group>((a, b) => db.from("groups").select("id, name").order("name").range(a, b));
 
+export function admissionDates(c:Child):Child {
+  return {...c,admitted_on:c.admitted_on??(c.created_at?today(new Date(c.created_at)):c.billing_from),first_bill:c.first_bill??c.billing_from};
+}
+
 export const listChildren = (db: SupabaseClient) =>
   fetchAll<Child>((a, b) =>
     db.from("children").select("*").order("last_name").order("first_name").order("id").range(a, b),
-  );
+  ).then(rows=>rows.map(admissionDates));
 
 export async function getBalances(db: SupabaseClient, period?:string): Promise<Map<string, Balance>> {
   const { error } = await db.rpc("ensure_charges");

@@ -4,7 +4,7 @@ begin;
 alter table public.children
   add column admitted_on date,
   add column first_bill date,
-  add column opening_period date not null default public.current_period(),
+  add column opening_period date not null default date '1970-01-01',
   add column second_phone text not null default '',
   add column discount bigint not null default 0 check(discount between 0 and 999999999999),
   add column opening_credit bigint not null default 0 check(opening_credit between 0 and 999999999999),
@@ -12,16 +12,9 @@ alter table public.children
   add column leave_end date,
   add constraint valid_leave check ((leave_start is null and leave_end is null) or
     (leave_start is not null and leave_end is not null and leave_end>=leave_start));
--- Backfill without firing the legacy fee-generation trigger.
-alter table public.children disable trigger children_bu;
-alter table public.children disable trigger children_aw;
-alter table public.children disable trigger audit_children;
-update public.children set admitted_on=(created_at at time zone 'Asia/Tashkent')::date, first_bill=billing_from, opening_period=least(billing_from,date_trunc('month',created_at at time zone 'Asia/Tashkent')::date);
-alter table public.children enable trigger children_bu;
-alter table public.children enable trigger children_aw;
-alter table public.children enable trigger audit_children;
-alter table public.children alter admitted_on set not null, alter admitted_on set default public.local_today(),
-  alter first_bill set not null, alter first_bill set default public.current_period();
+-- Existing rows retain their historical data. Defaults apply only to new admissions.
+alter table public.children alter admitted_on set default public.local_today(),
+  alter first_bill set default public.current_period();
 grant insert(admitted_on,first_bill,second_phone,discount,opening_credit), update(second_phone,discount,opening_credit,leave_start,leave_end)
   on public.children to authenticated;
 
@@ -37,7 +30,7 @@ grant select on public.child_moves to authenticated;
 create policy moves_read on public.child_moves for select to authenticated using
   (exists(select 1 from public.children c where c.id=child_id));
 insert into public.child_moves(child_id,group_name,effective_on)
-  select c.id,g.name,c.admitted_on from public.children c join public.groups g on g.id=c.group_id;
+  select c.id,g.name,coalesce(c.admitted_on,(c.created_at at time zone 'Asia/Tashkent')::date) from public.children c join public.groups g on g.id=c.group_id;
 
 create function private.track_group() returns trigger language plpgsql security definer set search_path='' as $$
 begin

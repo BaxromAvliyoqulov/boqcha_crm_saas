@@ -690,6 +690,12 @@ it("restricts recovery codes, consumes once and revokes on password change", asy
   expect(await admin(consume)).toEqual([]);
 });
 
+it("preserves original child records without backfilling dates or generating fees",async()=>{
+  const rows=await admin(`select admitted_on,first_bill from children where id='${KID1}'`);
+  expect(rows).toEqual([{admitted_on:null,first_bill:null}]);
+  expect(await admin(`select group_name from child_moves where child_id='${KID1}' order by id limit 1`)).toEqual([{group_name:"G1"}]);
+});
+
 describe("Child finance • isolated tenant",()=>{
   const org=id(820), owner=id(821), group=id(822), kid=id(823), other=id(824);
   const day="public.local_today()";

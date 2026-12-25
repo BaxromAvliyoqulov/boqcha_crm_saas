@@ -11,7 +11,7 @@ import { PhoneInput } from "@/components/phone-input";
 import { PrintButton } from "@/components/print-button";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { fetchAll, getBalances, listGroups, photoUrls, type Child } from "@/lib/data";
+import { admissionDates, fetchAll, getBalances, listGroups, photoUrls, type Child } from "@/lib/data";
 import { date, money, monthRange, today } from "@/lib/format";
 import { PaymentForm } from "../payment-form";
 import { channels, type Channel } from "@/lib/child-finance";
@@ -22,8 +22,9 @@ export default async function ChildPage({ params, searchParams }: PageProps<"/ch
   const { id } = await params;
   const { photo } = await searchParams;
   const { supabase, access } = await requirePermission("children.view");
-  const { data: child } = await supabase.from("children").select("*").eq("id", id).maybeSingle<Child>();
-  if (!child) notFound();
+  const { data: record } = await supabase.from("children").select("*").eq("id", id).maybeSingle<Child>();
+  if (!record) notFound();
+  const child=admissionDates(record);
 
   const canManage = hasPermission(access, "children.manage");
   const now = today();
