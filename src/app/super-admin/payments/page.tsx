@@ -28,9 +28,11 @@ export default async function Payments({searchParams}:PageProps<"/super-admin/pa
   const config = settings.data, paired = !!config.admin_id;
   const pending = rows.filter(r=>r.state==="pending");
   const monthly = rows.filter(r=>r.state==="approved" && (r.paid_on ?? (r.decided_at ? today(new Date(r.decided_at)) : "")).slice(0,7)===today().slice(0,7));
-  const filtered = rows.filter(r=>(!channel || r.channel===channel) && (!filter || r.state===filter) && (!query || [r.payment_ref,reference(r.id),r.org_name,r.plan_name,r.owner_name,r.phone,r.phone.replaceAll(" ","")].join(" ").toLowerCase().includes(query)));
+  const org = typeof params.org==="string" ? params.org : "";
+  const month = typeof params.month==="string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : "";
+  const filtered = rows.filter(r=>(!org || r.org_id===org) && (!month || (r.paid_on ?? today(new Date(r.decided_at ?? r.created_at))).startsWith(month)) && (!channel || r.channel===channel) && (!filter || r.state===filter) && (!query || [r.payment_ref,reference(r.id),r.org_name,r.plan_name,r.owner_name,r.phone,r.phone.replaceAll(" ","")].join(" ").toLowerCase().includes(query)));
   const page = Math.max(1, Math.min(Math.ceil(filtered.length/20), Math.floor(Number(params.page)) || 1));
-  const link = (page:number)=>"/super-admin/payments?"+new URLSearchParams({q:query,channel,state:filter,page:String(page)});
+  const link = (page:number)=>"/super-admin/payments?"+new URLSearchParams({q:query,org,month,channel,state:filter,page:String(page)});
   return <>
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div><h1>To‘lovlar</h1><p className="text-sm text-slate-500">Obuna tushumlari va mijozlarning cheklari</p></div>
@@ -53,16 +55,20 @@ export default async function Payments({searchParams}:PageProps<"/super-admin/pa
       {!config.qr && !config.pay_url && <p>Chek qabul qilish uchun “To‘lov va aloqa” bo‘limiga QR yoki to‘lov havolasini kiriting.</p>}
       {!paired && <p>Telegram ulanmagan. To‘lovlarni shu panelda ham tasdiqlash mumkin.</p>}
     </aside>}
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[
+    <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">{[
       ["Shu oy tushumi",money(monthly.reduce((sum,r)=>sum+r.price,0))],["Kutilmoqda",pending.length],
       ["Faol pullik obunalar",subscriptions.count],["Rad etilgan",rows.filter(r=>r.state==="rejected").length],
     ].map(([label,value])=><div key={label} className="card p-4"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-xl font-bold">{value}</p></div>)}</div>
-    <form className="flex flex-wrap gap-2">
-      <input className="input min-w-0 flex-1" aria-label="Qidirish" name="q" placeholder="Bog‘cha, telefon yoki chek raqami" defaultValue={query}/>
+    <form className="card grid grid-cols-1 items-end gap-2 lg:grid-cols-3">
+      {org && <><input type="hidden" name="org" value={org}/><strong className="lg:col-span-3">{rows.find(r=>r.org_id===org)?.org_name ?? "Tanlangan bog‘cha"}</strong></>}
+      <label className="label">Hisobot oyi<input className="input" type="month" name="month" defaultValue={month}/></label>
+      <input className="input min-w-0 flex-1" type="search" aria-label="Qidirish" name="q" placeholder="Bog‘cha, telefon yoki chek raqami" defaultValue={query}/>
       <select name="channel" className="input w-auto" aria-label="To‘lov usuli" defaultValue={channel}><option value="">Barcha usullar</option>{Object.entries(channels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
       <select name="state" className="input w-auto" aria-label="Holat" defaultValue={filter}><option value="">Barcha holatlar</option>{Object.entries(states).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select>
-      <button className="btn-light">Qidirish</button>
+      <button className="btn">Qidirish</button>
+      {(org||month||filter||query||channel) && <Link href="/super-admin/payments" className="btn-light">Filtrlarni tozalash ×</Link>}
     </form>
+    <p className="text-sm text-slate-600">{filtered.length} ta yozuv · Tasdiqlangan tushum <strong className="text-emerald-800">{money(filtered.reduce((sum,r)=>r.state==="approved"?sum+r.price:sum,0))}</strong></p>
     {!filtered.length && <div className="card p-8 text-center text-slate-500">Bu ro‘yxatda to‘lovlar yo‘q.</div>}
     {filtered.slice((page-1)*20,page*20).map(p=><article key={p.id} className="card grid gap-4 p-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -74,7 +80,7 @@ export default async function Payments({searchParams}:PageProps<"/super-admin/pa
         <div>{p.plan_name} · {p.days} kun<br/><b>{money(p.price)}</b></div>
         <div>{date(today(new Date(p.created_at)))} · {time(p.created_at)}<br/>{p.channel ? channels[p.channel] ?? p.channel : (p.notified ? "Telegramga yuborilgan" : "Telegramga yuborilmagan")}</div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="actions flex flex-wrap items-center gap-2">
         {p.paid_on ? <p className="break-all text-sm">Pul olindi · {date(p.paid_on)} · Hujjat № {p.payment_ref} {p.manual_note && " · "+p.manual_note}</p> : <a className="btn-light" target="_blank" rel="noreferrer" href={"/super-admin/payments/receipt/"+p.id}>Chekni ochish ↗</a>}
         {p.state==="pending" && <>
           <ActionForm action={review.bind(null,p.id,true)} className="inline" submit="Tasdiqlash" confirm={money(p.price)+" hisobga tushdimi? Tasdiqlasangiz obuna avtomatik yangilanadi."}/>

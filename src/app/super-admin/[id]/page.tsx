@@ -1,3 +1,4 @@
+import { Reminder } from "../reminder";
 import { RecoveryCode } from "@/components/recovery";
 import { RequestList } from "../request-list";
 import Link from "next/link";
@@ -39,6 +40,11 @@ export default async function OrganizationPage({ params }: PageProps<"/super-adm
   const nameForPlan = (planId: string | null) => plans.find((p) => p.id === planId)?.name ?? "Muddatsiz";
   return <>
     <header className="flex flex-wrap items-center justify-between gap-3"><div><Link href="/super-admin?tab=orgs" className="text-sm font-semibold text-indigo-600">← Bog&apos;chalar</Link><h1 className="mt-2">{org.name}</h1><p className="mt-1 text-sm text-slate-500">Ro&apos;yxatdan o&apos;tgan {date(org.created_at)}</p></div><StatusBadge status={subscriptionState(subscription)} /></header>
+    <div className="flex flex-wrap gap-2">
+      {org.contact_phone && <a className="btn-light" href={"tel:"+org.contact_phone.replace(/[^+0-9]/g,"")}>☎ {org.contact_phone}</a>}
+      <Link className="btn-light" href={"/super-admin/payments?org="+id}>To‘lovlar tarixi →</Link>
+      {subscription.ends_on && !next.data && !subscription.suspended && <Reminder name={org.name} end={subscription.ends_on}/>}
+    </div>
     <section className="card grid gap-3 p-5">
       <h2>To‘lov va keyingi obuna</h2>
       {next.data ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-indigo-50 p-4">
@@ -46,7 +52,7 @@ export default async function OrganizationPage({ params }: PageProps<"/super-adm
         <ActionForm className="inline" action={cancelBooking.bind(null,next.data.id)} confirm="Joriy obuna o‘zgarmaydi. Reja bekor qilinsinmi?" submit="Rejani bekor qilish" buttonClass="btn-light"/>
       </div> : <>
         <p className="text-sm text-slate-600">Faqat qabul qilingan pulni qayd eting. Rejalashtirish va oddiy uzaytirish tushumga kirmaydi.</p>
-        <div className="flex flex-wrap gap-2">
+        <div className="actions flex flex-wrap gap-2">
           {paid.length>0 && !subscription.suspended && subscription.starts_on<=today() && <CreateModal triggerLabel="+ Qo‘lda to‘lov" title={org.name+" · To‘lov"}><BookingForm {...booking} request={randomUUID()} plans={paid} schedule={false}/></CreateModal>}
           {!!activePlans.length && <CreateModal triggerLabel="Rejalashtirish" title={org.name+" · Keyingi obuna"} buttonClass="btn-light"><BookingForm {...booking} request={randomUUID()} plans={activePlans} schedule/></CreateModal>}
         </div>
@@ -60,7 +66,7 @@ export default async function OrganizationPage({ params }: PageProps<"/super-adm
         <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Narx</p><p className="mt-1 font-bold">{money(subscription.price)}</p></div>
           <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Boshlanish</p><p className="mt-1 font-bold">{date(subscription.starts_on)}</p></div>
           <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Tugash</p><p className="mt-1 font-bold">{subscription.ends_on ? date(subscription.ends_on) : "Muddatsiz"}</p></div></div>
-        <div className="flex flex-wrap gap-2">{!next.data && plan?.active && <ActionForm action={renewSubscription.bind(null, id, randomUUID())} submit={plan.duration_days + " kunga uzaytirish (to‘lovsiz)"} confirm="Obuna amaldagi tarif muddatiga uzaytirilsinmi?" className="inline" buttonClass="btn" />}
+        <div className="actions flex flex-wrap gap-2">{!next.data && plan?.active && <ActionForm action={renewSubscription.bind(null, id, randomUUID())} submit={plan.duration_days + " kunga uzaytirish (to‘lovsiz)"} confirm="Obuna amaldagi tarif muddatiga uzaytirilsinmi?" className="inline" buttonClass="btn" />}
         <ActionForm action={suspendSubscription.bind(null, id, !subscription.suspended)} submit={subscription.suspended ? "Kirishni qayta yoqish" : "Kirishni to'xtatish"} confirm={subscription.suspended ? "Kirish qayta yoqilsinmi?" : "Bog'chaning barcha xodimlari va egasi tizimdan foydalanishi vaqtincha to'xtatiladi. Ma'lumotlar saqlanadi."} className="inline" buttonClass={subscription.suspended ? "btn-light" : "btn-danger"} /></div>
       </section>
       <section className="card grid gap-4 p-5">
@@ -78,8 +84,15 @@ export default async function OrganizationPage({ params }: PageProps<"/super-adm
           <CreateModal triggerLabel="Parolni yangilash" title={owner.full_name + " — yangi parol"} buttonClass="btn-light"><ActionForm action={resetOwnerPassword.bind(null, id, owner.id)} submit="Parolni yangilash" className="grid gap-3" closeOnSuccess><label className="label">Yangi parol<PasswordInput name="password" minLength={8} maxLength={128} autoComplete="new-password" required /></label></ActionForm></CreateModal></div>) : <p className="text-sm text-slate-500">Hali egasi uchun login yaratilmagan.</p>}
       </section>
     </div>
-    <section className="card grid gap-3 p-5"><h2>Obuna tarixi</h2>{events.length ? <div className="overflow-x-auto"><table className="table min-w-[560px]"><thead><tr><th>Sana</th><th>Tarif</th><th>Obuna turi</th><th>Obuna muddati</th><th>Narx</th></tr></thead><tbody>
+    <section className="card grid gap-3 p-5"><h2>Obuna tarixi</h2>{events.length ? <>
+      <div className="grid divide-y divide-slate-100 lg:hidden">{events.map(({id:key,current,created_at})=>
+        <article key={key} className="grid gap-1 py-3 text-sm">
+          <div className="flex flex-wrap justify-between gap-2"><strong>{nameForPlan(current.plan_id)}</strong><b>{money(current.price)}</b></div>
+          <p>{date(current.starts_on)} — {current.ends_on ? date(current.ends_on) : "Muddatsiz"}</p>
+          <p className="text-xs text-slate-500">{date(today(new Date(created_at)))} · {current.suspended ? "To‘xtatilgan" : current.status==="trial" ? "Sinov" : "Faol"}</p>
+        </article>)}</div>
+      <div className="hidden overflow-x-auto lg:block"><table className="table min-w-[560px]"><thead><tr><th>Sana</th><th>Tarif</th><th>Obuna turi</th><th>Obuna muddati</th><th>Narx</th></tr></thead><tbody>
       {events.map(({ id: eventId, current, created_at }) => <tr key={eventId}><td>{date(created_at)}</td><td>{nameForPlan(current.plan_id)}</td><td>{current.suspended ? "To'xtatilgan" : current.status === "trial" ? "Sinov" : "Faol"}</td><td>{date(current.starts_on)} — {current.ends_on ? date(current.ends_on) : "Muddatsiz"}</td><td>{money(current.price)}</td></tr>)}
-    </tbody></table></div> : <p className="text-sm text-slate-500">Obuna tarixida o&apos;zgarishlar yo&apos;q.</p>}</section>
+    </tbody></table></div></> : <p className="text-sm text-slate-500">Obuna tarixida o&apos;zgarishlar yo&apos;q.</p>}</section>
   </>;
 }

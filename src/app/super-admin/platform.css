@@ -1,0 +1,22 @@
+.platform main { overflow-wrap: anywhere; }
+.platform :is(.grid,.flex) > :not(.shrink-0), .platform fieldset, .platform .input { min-width: 0; }
+.platform .input { max-width: 100%; }
+.platform :is(.btn,.btn-light,.btn-danger) { min-height: 44px; text-align: center; }
+.platform [role="dialog"] > div { overscroll-behavior: contain; }
+@media (max-width: 767px) {
+  .platform h1 { font-size: 1.375rem; }
+  .platform .card { padding: 1rem; }
+  .platform main > header > div.flex { width: 100%; }
+  .platform main > header > div.flex > * { flex: 1 1 auto; }
+  .platform :is(.btn,.btn-light,.btn-danger) { max-width: 100%; white-space: normal; }
+  .platform .input { min-height: 46px; font-size: 16px; }
+  .platform [role="dialog"] { padding: .5rem; align-items: end; }
+  .platform [role="dialog"] > div { max-height: calc(100dvh - 1rem); overflow-y: auto; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); border-radius: 1.25rem; }
+  .platform [role="dialog"] > div > .flex:first-child { position: sticky; top: -1rem; z-index: 2; background: white; padding-block: .5rem; align-items: center; }
+  .platform [role="dialog"] button[aria-label] { min-height: 42px; min-width: 42px; }
+  .platform label:has(input[type="checkbox"]) { min-height: 36px; align-items: center; }
+  .platform input[type="checkbox"] { width: 19px; height: 19px; flex-shrink: 0; }
+  .platform .actions > * { flex: 1 1 130px; }
+  .platform .actions > form > button { width: 100%; }
+  body:has(.platform [role="dialog"]) { overflow: hidden; }
+}

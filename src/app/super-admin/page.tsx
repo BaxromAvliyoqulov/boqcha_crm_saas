@@ -19,7 +19,7 @@ export default async function SuperAdminPage({ searchParams }: PageProps<"/super
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{plans.map((plan) => <section key={plan.id} className="card grid gap-4 p-5">
       <div className="flex items-center justify-between gap-2"><h2 className="text-lg">{plan.name}</h2><span className={"rounded-full px-2 py-1 text-xs font-semibold " + (plan.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600")}>{plan.active ? "Faol" : "Arxiv"}</span></div>
       <div><p className="text-2xl font-bold">{money(plan.price)}</p><p className="mt-1 text-sm text-slate-500">{plan.duration_days} kun</p></div>
-      <p className="text-sm font-semibold text-indigo-700">Amalda · {subscriptions.filter(s=>s.plan_id===plan.id && ["active","trial"].includes(subscriptionState(s,day))).length} ta · Rejada · {schedules.filter(s=>s.plan_id===plan.id).length} ta</p>
+      <Link prefetch={false} href={"/super-admin?tab=orgs&plan="+plan.id} className="py-2 text-sm font-semibold text-indigo-700">Amalda · {subscriptions.filter(s=>s.plan_id===plan.id && ["active","trial"].includes(subscriptionState(s,day))).length} ta · Rejada · {schedules.filter(s=>s.plan_id===plan.id).length} ta →</Link>
       {plan.description && <p className="text-sm text-slate-600">{plan.description}</p>}
       <dl className="grid gap-2 rounded-xl bg-slate-50 p-3 text-sm">{([["children", plan.max_children], ["employees", plan.max_employees], ["groups", plan.max_groups]] as const).map(([key, limit]) => <div key={key} className="flex justify-between gap-2"><dt className="text-slate-600">{QUOTA_LABELS[key]}</dt><dd className="font-semibold">{limit ?? "Cheklanmagan"}</dd></div>)}</dl>
       <div><p className="mb-2 text-xs font-semibold text-slate-500">{plan.features.length} ta funksiya · {PLAN_FEATURE_SECTIONS.filter((s) => plan.features.includes(s.page)).length} bo&apos;lim</p><div className="flex flex-wrap gap-1.5">{PLAN_FEATURE_SECTIONS.filter((s) => plan.features.includes(s.page)).map((s) => <span key={s.page} className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">{s.title}</span>)}</div></div>
@@ -43,10 +43,15 @@ export default async function SuperAdminPage({ searchParams }: PageProps<"/super
   const stateOf = (id: string) => subMap.has(id) ? subscriptionState(subMap.get(id)!, day) : "suspended";
   const query = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";
   const filter = typeof params.status === "string" ? params.status : "";
+  const planFilter = typeof params.plan==="string" ? params.plan : "";
+  const due = params.due==="week";
   const filtered = orgs.filter((org) => {
     const names = (ownerMap.get(org.id) ?? []).map((o) => o.full_name + " " + o.login).join(" ");
+    const sub=subMap.get(org.id);
+    if(planFilter && sub?.plan_id!==planFilter) return false;
+    if(due && (!sub || sub.suspended || sub.starts_on>day || !sub.ends_on || sub.ends_on<day || sub.ends_on>soon)) return false;
     return (!filter || stateOf(org.id) === filter) && (!query || (org.name + " " + org.contact_phone + " " + names).toLowerCase().includes(query));
-  });
+  }).sort((a,b)=>due ? (subMap.get(a.id)?.ends_on??"").localeCompare(subMap.get(b.id)?.ends_on??"") : 0);
   const activePlans = plans.filter((p) => p.active);
   const activeSubscriptions = subscriptions.filter(s=>subscriptionState(s,day)==="active");
   const stats = [
@@ -66,7 +71,7 @@ export default async function SuperAdminPage({ searchParams }: PageProps<"/super
     const ending = subscriptions.filter(s=>!s.suspended && s.starts_on<=day && s.ends_on && s.ends_on>=day && s.ends_on<=soon)
       .sort((a,b)=>a.ends_on!.localeCompare(b.ends_on!));
     return <>
-      <header className="flex flex-wrap items-center justify-between gap-3"><div><h1>Dashboard</h1><p className="text-sm text-slate-500">{date(day)} · Toshkent vaqti</p></div><Link className="btn" href="/super-admin?tab=orgs">Bog‘chalarni boshqarish →</Link></header>
+      <header className="flex flex-wrap items-center justify-between gap-3"><div><h1>Dashboard</h1><p className="text-sm text-slate-500">{date(day)} · Toshkent vaqti</p></div><Link prefetch={false} className="btn" href="/super-admin?tab=orgs">Bog‘chalarni boshqarish →</Link></header>
       <section className="grid gap-3 lg:grid-cols-3">
         <Link href="/super-admin/payments" className="grid gap-2 rounded-2xl bg-slate-950 p-5 text-white lg:col-span-2">
           <p className="text-sm text-indigo-200">Shu oy tushumi</p><strong className="text-3xl tabular-nums">{money(totals.income)}</strong>
@@ -74,6 +79,12 @@ export default async function SuperAdminPage({ searchParams }: PageProps<"/super
         </Link>
         <Link className="card grid gap-2 p-5" href="/super-admin/payments?state=pending"><span className="text-sm">Tekshirilmagan cheklar</span><strong className="text-3xl">{totals.pending}</strong><span className="text-sm font-semibold text-indigo-700">To‘lovlarga o‘tish →</span></Link>
       </section>
+      {/* Load fresh subscription data for each dashboard filter, including after login. */}
+      <div className="flex flex-wrap gap-2 text-sm">
+        <Link prefetch={false} className="btn-light grow" href="/super-admin?tab=orgs&due=week">7 kunda tugaydi · {ending.length}</Link>
+        <Link prefetch={false} className="btn-light grow" href="/super-admin?tab=orgs&status=expired">Tugagan · {orgs.filter(o=>stateOf(o.id)==="expired").length}</Link>
+        <Link prefetch={false} className="btn-light grow" href="/super-admin?tab=orgs&status=suspended">To‘xtatilgan · {orgs.filter(o=>stateOf(o.id)==="suspended").length}</Link>
+      </div>
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">{stats.map(s=><div className={"rounded-2xl border p-4 "+s.color} key={s.label}><p className="text-xs font-semibold">{s.label}</p><b className="text-2xl">{s.count}</b></div>)}</section>
       <div className="grid gap-4 xl:grid-cols-2">
         {[{title:"7 kun ichida tugaydi",rows:ending.map(s=>({org:s.org_id,plan:s.plan_id,when:s.ends_on!}))},
@@ -89,14 +100,18 @@ export default async function SuperAdminPage({ searchParams }: PageProps<"/super
   return <>
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1>Bog&apos;chalar</h1><p className="mt-1 text-sm text-slate-500">Mijozlar, egalar va obunalarni boshqarish</p></div>{activePlans.length ? <CreateModal triggerLabel="+ Bog'cha qo'shish" title="Yangi bog'cha va egasi" subtitle="Bog'chaga tarif biriktiring va egasining kirish hisobini yarating."><NewOrganizationForm plans={activePlans} day={day} /></CreateModal> : <Link href="/super-admin?tab=plans" className="btn">Tarif yaratish</Link>}</header>
     <RequestList />
-    <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">{stats.map((stat) => <div key={stat.label} className={"rounded-2xl border p-4 " + stat.color}><p className="text-xs font-semibold">{stat.label}</p><p className="mt-2 text-3xl font-bold tabular-nums">{stat.count}</p></div>)}</section>
+    <section className="hidden grid-cols-2 gap-3 lg:grid xl:grid-cols-4">{stats.map((stat) => <div key={stat.label} className={"rounded-2xl border p-4 " + stat.color}><p className="text-xs font-semibold">{stat.label}</p><p className="mt-2 text-3xl font-bold tabular-nums">{stat.count}</p></div>)}</section>
     <section className="card grid min-w-0 gap-4 p-4">
       <header className="flex flex-wrap items-center justify-between gap-2"><h2>Bog&apos;chalar ro&apos;yxati <span className="text-xs font-normal text-slate-500">({filtered.length})</span></h2>
-        <form className="flex flex-wrap gap-2"><input type="hidden" name="tab" value="orgs"/><input aria-label="Qidirish" className="input max-w-64" name="q" defaultValue={typeof params.q === "string" ? params.q : ""} placeholder="Bog'cha, egasi yoki login" />
-        <select aria-label="Obuna holati" className="input w-auto" name="status" defaultValue={filter}><option value="">Barcha holatlar</option>{Object.entries(stateLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><button className="btn-light">Qidirish</button></form>
+        <form className="grid w-full grid-cols-1 gap-2 lg:grid-cols-4"><input type="hidden" name="tab" value="orgs"/>
+        {due && <input type="hidden" name="due" value="week"/>}
+        <input aria-label="Qidirish" className="input" type="search" name="q" defaultValue={typeof params.q === "string" ? params.q : ""} placeholder="Bog'cha, egasi yoki login" />
+        <select className="input" name="plan" aria-label="Tarif" defaultValue={planFilter}><option value="">Barcha tariflar</option>{plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <select aria-label="Obuna holati" className="input w-auto" name="status" defaultValue={filter}><option value="">Barcha holatlar</option>{Object.entries(stateLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><button className="btn">Qidirish</button></form>
+        {(query || planFilter || filter || due) && <Link prefetch={false} className="btn-light" href="/super-admin?tab=orgs">{due?"7 kunda tugaydi · ":""}Filtrlarni tozalash ×</Link>}
       </header>
       {filtered.length ? <>
-      <div className="grid min-w-0 gap-3 md:hidden">{filtered.map(org=>{
+      <div className="grid min-w-0 gap-3 lg:hidden">{filtered.map(org=>{
         const sub=subMap.get(org.id);
         const owner=ownerMap.get(org.id)?.[0];
         const plan=sub?.plan_id ? planMap.get(sub.plan_id) : null;
@@ -116,7 +131,7 @@ export default async function SuperAdminPage({ searchParams }: PageProps<"/super
           <Link href={"/super-admin/"+org.id} className="btn-light w-full">Boshqarish →</Link>
         </article>;
       })}</div>
-      <div className="hidden overflow-x-auto md:block"><table className="table min-w-[750px]"><thead><tr><th>Bog&apos;cha</th><th>Egasi / login</th><th>Tarif</th><th>Holat</th><th>Tugaydi</th><th /></tr></thead><tbody>
+      <div className="hidden overflow-x-auto lg:block"><table className="table min-w-[750px]"><thead><tr><th>Bog&apos;cha</th><th>Egasi / login</th><th>Tarif</th><th>Holat</th><th>Tugaydi</th><th /></tr></thead><tbody>
         {filtered.map((org) => { const subscription = subMap.get(org.id); const owner = ownerMap.get(org.id)?.[0]; return <tr key={org.id}>
           <td><Link href={"/super-admin/" + org.id} className="font-semibold text-slate-900 hover:text-indigo-600">{org.name}</Link>{org.contact_phone && <p className="text-xs text-slate-500">{org.contact_phone}</p>}</td>
           <td>{owner ? <><p className="font-medium">{owner.full_name}</p><p className="text-xs text-slate-500">@{owner.login}</p></> : <span className="text-xs text-amber-700">Egasi yo&apos;q</span>}</td>

@@ -26,14 +26,14 @@ export default async function BotPage() {
     <header className="flex flex-wrap items-center justify-between gap-4"><div><h1>Bot adminlari</h1><p className="mt-1 text-sm text-slate-500">Telegram orqali to‘lov xabarlari va tasdiqlash</p></div>
       <Link href="/super-admin/payments" className="btn-light">To‘lovlarga qaytish</Link>
     </header>
-    <section className="grid gap-5 rounded-3xl bg-slate-950 p-6 text-white">
+    <section className="grid gap-5 rounded-3xl bg-slate-950 p-4 sm:p-6 text-white">
       <div className="flex flex-wrap items-center justify-between gap-3"><div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-indigo-200">Asosiy administrator</p>
         <h2 className="text-xl font-bold text-white">{admin.full_name}</h2>
         {paired && <p className="mt-2 text-sm text-slate-300">Shaxsiy chat · •••• {cfg.chat_id.slice(-4)}</p>}
       </div><span className="rounded-full bg-white/10 px-3 py-1 text-sm">{paired ? "● Ulangan" : "Ulanmagan"}</span></div>
       <p className="text-sm text-slate-200">{paired ? count ? "Siz va "+count+" ta yordamchi xabar oladi." : "Xabarlar faqat sizga keladi." : "Cheklarni Telegramda qabul qilish uchun botni ulang."} Telegramda faqat asosiy administrator tasdiqlaydi yoki rad etadi.</p>
-      {paired && <div className="flex flex-wrap gap-2">
+      {paired && <div className="actions flex flex-wrap gap-2">
         <ActionForm action={testBot} className="inline" submit="Menga sinov xabari yuborish"/>
         <CreateModal triggerLabel="Botni uzish" title="Botni uzish" buttonClass="btn-light">
           <ActionForm action={disconnect} className="grid gap-4 text-slate-800" submit="Ulanishni uzish"><p>Yordamchilar va takliflar o‘chiriladi. To‘lovlar tarixi saqlanadi.</p></ActionForm>
