@@ -1,3 +1,5 @@
+import { Admission } from "../payment-form";
+import { today } from "@/lib/format";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { CustomSelect } from "@/components/custom-select";
@@ -45,7 +47,7 @@ export default async function NewChildPage() {
             <section className="card grid gap-4 lg:col-span-7">
               <div>
                 <h2>Asosiy ma&apos;lumotlar</h2>
-                <p className="text-xs text-slate-500">Yulduzchali maydonlarni to&apos;liq to&apos;ldiring</p>
+                <p className="text-xs text-slate-500">Guruh, aloqa va hisob boshlanishini tekshiring</p>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -61,7 +63,7 @@ export default async function NewChildPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="label">
-                  Telefon (ota-ona)
+                  Ota yoki ona telefoni
                   <PhoneInput name="phone" required />
                 </label>
                 <div className="label">
@@ -76,20 +78,25 @@ export default async function NewChildPage() {
                 </div>
               </div>
 
+              <label className="label">Ikkinchi ota-ona telefoni (ixtiyoriy)<PhoneInput name="second_phone" /></label>
+              <input type="hidden" name="request_id" value={crypto.randomUUID()} />
+              <Admission day={today()} />
               <label className="label">
                 Oylik badal
                 <MoneyInput name="monthly_fee" placeholder="500 000" />
               </label>
 
+              <label className="label">Oylik chegirma, so‘m<MoneyInput name="discount" placeholder="0" /></label>
               {hasPermission(access, "children.manage") && (
                 <details className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-3.5">
                   <summary className="cursor-pointer text-sm font-medium text-slate-600">
-                    Eski qarz kiritish (ixtiyoriy)
+                    Boshlang‘ich qarz yoki avans
                   </summary>
                   <label className="label mt-2.5">
                     Avvalgi oylardan qolgan qarz
                     <MoneyInput name="opening_debt" placeholder="0" />
                   </label>
+                <label className="label mt-2">Avval to‘langan avans<MoneyInput name="opening_credit" placeholder="0" /></label>
                 </details>
               )}
             </section>

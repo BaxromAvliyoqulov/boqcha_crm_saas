@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AttendanceChart, CashflowDonut, type DayStat } from "@/components/dashboard-charts";
 import { requirePermission } from "@/lib/auth";
 import { hasPermission, type Permission } from "@/lib/permissions";
+import { fetchAll } from "@/lib/data";
 import { activeWorkWeek, dayInfo } from "@/lib/calendar";
 import { date, money, today } from "@/lib/format";
 import { monthReport } from "@/lib/report";
@@ -54,8 +55,8 @@ export default async function Dashboard() {
   const weekLabel = isNextWeek ? "Keyingi hafta" : "Joriy hafta";
   const [report, weekMarks, todayMarksRes, recentPaymentsRes] = await Promise.all([
     monthReport(supabase),
-    supabase.from("attendance").select("child_id, date").gte("date", workDates[0]).lte("date", workDates[workDates.length - 1]),
-    supabase.from("attendance").select("child_id").eq("date", now),
+    fetchAll<{child_id:string;date:string}>((a,b)=>supabase.from("attendance").select("child_id, date").gte("date", workDates[0]).lte("date", workDates[workDates.length - 1]).order("date").order("child_id").range(a,b)),
+    fetchAll<{child_id:string}>((a,b)=>supabase.from("attendance").select("child_id").eq("date", now).order("child_id").range(a,b)),
     supabase
       .from("payments")
       .select("id, child_id, amount, paid_on, note")
@@ -64,11 +65,12 @@ export default async function Dashboard() {
       .limit(6),
   ]);
 
+  if (recentPaymentsRes.error) throw Error("To‘lovlarni yuklab bo‘lmadi");
   const countByDate = new Map<string, number>();
-  for (const m of weekMarks.data ?? []) {
+  for (const m of weekMarks) {
     countByDate.set(m.date, (countByDate.get(m.date) ?? 0) + 1);
   }
-  const presentIds = new Set((todayMarksRes.data ?? []).map((m) => m.child_id));
+  const presentIds = new Set(todayMarksRes.map((m) => m.child_id));
   const dayStats: DayStat[] = workDates.map((d) => {
     const info = dayInfo(d);
     return {

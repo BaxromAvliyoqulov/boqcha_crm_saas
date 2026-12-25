@@ -61,6 +61,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/20261226000000_billing.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261227000000_bot_helpers.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261228000000_account_recovery.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261229000000_child_finance.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -459,7 +460,8 @@ describe("SaaS maxsus rollari", () => {
     await as(OWNER, `update access_roles set permissions=array['children.view','payments.receive'] where id='${CUSTOM}'`);
     const [payment] = await pay();
     expect(await as(USER, `delete from payments where id='${payment.id}' returning id`)).toEqual([]);
-    await as(OWNER, `delete from payments where id='${payment.id}'`);
+    await expect(as(OWNER, `delete from payments where id='${payment.id}'`)).rejects.toThrow(/reason_required/);
+    await as(OWNER, `select cancel_payment('${KID1}','${payment.id}','Sinov')`);
     await expect(as(OWNER, `update access_roles set permissions=array['payments.receive'] where id='${CUSTOM}'`)).rejects.toThrow(/check constraint/);
   });
 
@@ -686,4 +688,99 @@ it("restricts recovery codes, consumes once and revokes on password change", asy
   await admin(issue);
   await admin(`update auth.users set encrypted_password='changed' where id='${OWNER}'`);
   expect(await admin(consume)).toEqual([]);
+});
+
+describe("Child finance • isolated tenant",()=>{
+  const org=id(820), owner=id(821), group=id(822), kid=id(823), other=id(824);
+  const day="public.local_today()";
+  const period="public.current_period()";
+  const row=(key:string,g=group)=>`jsonb_build_object('id','${key}','group_id','${g}','org_id','${org}','first_name','Ali','last_name','Vali','phone','998','monthly_fee',500,'discount',50,'opening_credit',100,'admitted_on',${day},'first_bill',${period})`;
+  beforeAll(async()=>{
+    await db.exec(`insert into auth.users(id) values ('${owner}');
+    insert into organizations(id,name) values ('${org}','Finance QA');
+    insert into profiles(id,org_id,role,full_name,login) values('${owner}','${org}','owner','Finance','finance-new');
+    insert into groups(id,org_id,name) values('${group}','${org}','A'),('${other}','${org}','B')`);
+  });
+  it("rolls back a batch with another tenant's group and enforces opening balances",async()=>{
+    await expect(as(owner,`select save_children(jsonb_build_array(${row(kid)},${row(id(825),G1)}),false)`)).rejects.toThrow();
+    expect(await as(owner,"select id from children")).toEqual([]);
+    await as(owner,`select save_children(jsonb_build_array(${row(kid)}),false)`);
+    expect(await as(owner,"select current_due from child_balances")).toEqual([{current_due:350}]);
+    expect(await as(OWNER,`select * from child_moves where child_id='${kid}'`)).toEqual([]);
+    await as(owner,`update children set group_id='${other}' where id='${kid}'`);
+    expect(await as(owner,"select group_name from child_moves order by id")).toEqual([{group_name:"A"},{group_name:"B"}]);
+  });
+  it("future billing has no early charge and a full month on leave is waived",async()=>{
+    const next=id(826);
+    await as(owner,`select save_children(jsonb_build_array(${row(next)} || jsonb_build_object('opening_credit',0,'admitted_on',(${period}+interval '1 month 3 days')::date,'first_bill',(${period}+interval '1 month')::date)),false)`);
+    expect(await as(owner,`select * from charges where child_id='${next}'`)).toEqual([]);
+    await expect(as(owner,`insert into attendance(child_id,method) values('${next}','manual')`)).rejects.toThrow(/not_attending/);
+    await as(owner,`update children set leave_start=${period},leave_end=(${period}+interval '1 month - 1 day')::date where id='${kid}'`);
+    expect(await as(owner,`select amount from charges where child_id='${kid}'`)).toEqual([{amount:0}]);
+    await as(owner,`update children set leave_start=null,leave_end=null where id='${kid}'`);
+  });
+  const post=(key:string,total=200)=>`select receive_payment('${kid}','${key}',${total},${day},'cash','fee')`;
+  it("deduplicates retries, keeps separate equal receipts, journals reversal and prevents replay",async()=>{
+    await as(owner,post(id(827)));
+    await as(owner,post(id(827)));
+    await expect(as(owner,post(id(827),201))).rejects.toThrow(/request_changed/);
+    await as(owner,post(id(828)));
+    expect(await as(owner,"select amount from payments")).toHaveLength(2);
+    expect(await as(owner,`select advance from child_balances where child_id='${kid}'`)).toEqual([{advance:50}]);
+    await expect(as(OWNER2,post(id(829)))).rejects.toThrow();
+    await as(owner,`select cancel_payment('${kid}','${id(828)}','Kassa xatosi')`);
+    await expect(as(owner,post(id(828)))).rejects.toThrow(/cancelled_payment/);
+    expect(await as(owner,"select reason from cancelled_payments")).toEqual([{reason:"Kassa xatosi"}]);
+    expect(await as(OWNER,`select * from cancelled_payments where child_id='${kid}'`)).toEqual([]);
+  });
+  it("rejects stale close totals, locks cash and expenses only in that tenant",async()=>{
+    await expect(as(owner,`select close_finance('day',${day},0,0,0)`)).rejects.toThrow(/totals_changed/);
+    await as(owner,`select close_finance('day',${day},200,0,200)`);
+    await expect(as(owner,post(id(829)))).rejects.toThrow(/finance_closed/);
+    await expect(as(owner,`select cancel_payment('${kid}','${id(827)}','Sinov')`)).rejects.toThrow(/finance_closed/);
+    await expect(as(owner,`insert into expenses(org_id,category,amount) values('${org}','Sinov',10)`)).rejects.toThrow(/finance_closed/);
+    expect(await as(OWNER,"select * from finance_closes")).toEqual([]);
+    expect(await as(owner,`select current_due from balances_at(${period}) where child_id='${kid}'`)).toEqual([{current_due:150}]);
+  });
+  it("computes past balances without later payments and protects closed months",async()=>{
+    const last="(public.current_period()-interval '1 month')::date";
+    await admin(`update children set opening_period=${last} where id='${kid}'`);
+    await admin(`insert into charges(child_id,period,amount) values('${kid}',${last},600)`);
+    await as(owner,`select receive_payment('${kid}','${id(833)}',100,${last},'card','test')`);
+    expect(await as(owner,`select current_due from balances_at(${last}) where child_id='${kid}'`)).toEqual([{current_due:400}]);
+    await as(owner,`select close_finance('month',${last},100,0,0)`);
+    await expect(as(owner,`select receive_payment('${kid}','${id(835)}',100,${last},'card','test')`)).rejects.toThrow(/finance_closed/);
+    await expect(as(owner,`select set_opening_debt('${kid}',1)`)).rejects.toThrow(/finance_closed/);
+  });
+});
+
+it("simulates 4 January intake, January close and February receipts on a local database",async()=>{
+  const org=id(860),user=id(861),group=id(862),kid=id(863);
+  const setClock=(iso:string)=>db.exec(`set local test.local_day = '${iso}'`);
+  await db.exec("begin");
+  try {
+    await db.exec("create or replace function public.local_today() returns date language sql stable as 'select current_setting(''test.local_day'')::date'");
+    await setClock("2026-12-25");
+    await db.exec(`insert into auth.users(id) values ('${user}');
+      insert into organizations(id,name) values('${org}','January QA');
+      insert into profiles(id,org_id,role,full_name,login) values('${user}','${org}','owner','Test','janqa');
+      insert into groups(id,org_id,name) values('${group}','${org}','January')`);
+    const data={org_id:org,group_id:group,id:kid,first_name:"Ali",last_name:"Vali",phone:"998",monthly_fee:600000,discount:100000,admitted_on:"2027-01-04",first_bill:"2027-01-01"};
+    await as(user,`select save_children('${JSON.stringify([data])}',false)`);
+    expect(await as(user,"select * from charges")).toEqual([]);
+    await setClock("2027-01-04");
+    await as(user,"select ensure_charges()");
+    expect(await as(user,"select current_due from child_balances")).toEqual([{current_due:500000}]);
+    await as(user,`select receive_payment('${kid}','${id(864)}',300000,'2027-01-04','transfer','')`);
+    await setClock("2027-02-01");
+    await as(user,"select close_finance('month','2027-01-01',300000,0,0)");
+    await as(user,`select receive_payment('${kid}','${id(865)}',250000,'2027-02-01','cash','')`);
+    expect(await as(user,"select current_due from balances_at('2027-01-01')")).toEqual([{current_due:200000}]);
+    expect(await as(user,"select current_due,debt from child_balances")).toEqual([{current_due:450000,debt:0}]);
+    const next={...data,id:id(867),first_bill:"2027-02-01",admitted_on:"2027-02-01",opening_debt:150000};
+    await as(user,`select save_children('${JSON.stringify([next])}',false)`);
+    expect(await as(user,`select debt from child_balances where child_id='${next.id}'`)).toEqual([{debt:150000}]);
+    expect(await as(user,`select opening_period::text, public.current_period()::text as current_month from children where id='${next.id}'`)).toEqual([{opening_period:"2027-02-01",current_month:"2027-02-01"}]);
+    expect(await as(user,`select debt from balances_at('2027-01-01') where child_id='${next.id}'`)).toEqual([{debt:0}]);
+  } finally { await db.exec("rollback"); }
 });

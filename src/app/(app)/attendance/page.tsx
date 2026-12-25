@@ -1,3 +1,4 @@
+import { available } from "@/lib/child-finance";
 import { Upgrade } from "@/components/upgrade";
 import { requirePermission } from "@/lib/auth";
 import { hasPlanFeature } from "@/lib/plan-features";
@@ -21,7 +22,7 @@ export default async function AttendancePage() {
     canFace ? fetchAll<{ child_id: string; embedding: number[] }>((a, b) =>
       supabase.from("child_faces").select("child_id, embedding").order("id").range(a, b)) : Promise.resolve([]),
   ]);
-  const active = all.filter((c) => c.status === "active");
+  const active = all.filter((c) => available(c,day));
   const photos = await photoUrls(supabase, active.map((c) => c.photo_path));
   const markMap = new Map(marks.map((m) => [m.child_id, { method: m.method, markedAt: time(m.marked_at) }]));
   const groupName = new Map(groups.map((g) => [g.id, g.name]));

@@ -10,7 +10,7 @@ const report = {
   byCategory: [],
   rows: [{
     id: "child-1", name: "=1+1", group: "Bog'cha", phone: "+998 90 123 45 67",
-    active: true, days: 10, debt: 200000, currentDue: 150000,
+    active: true, days: 10, debt: 200000, currentDue: 150000, advance: 0,
   }],
 };
 
@@ -23,7 +23,7 @@ describe("Excel hisobot", () => {
     expect(sheet.getCell("A4").value).toBe(500000);
     expect(sheet.getCell("C4").value).toBe(125000);
     expect(sheet.getCell("E4").value).toBe(375000);
-    expect(sheet.getRow(7).values).toEqual([, "Bola", "Guruh", "Telefon", "Kelgan kunlar", "O'qish kunlari", "Qarz", "Shu oy qoldig'i"]);
+    expect(sheet.getRow(7).values).toEqual([, "Bola", "Guruh", "Telefon", "Kelgan kunlar", "O'qish kunlari", "Qarz", "Shu oy qoldig'i", "Avans"]);
     expect(sheet.getCell("A8").value).toBe("=1+1");
     expect(sheet.getCell("A8").type).toBe(ExcelJS.ValueType.String);
     expect(sheet.getCell("C8").value).toBe(report.rows[0].phone);
@@ -31,10 +31,11 @@ describe("Excel hisobot", () => {
     expect(sheet.getCell("E8").value).toBe(12);
     expect(sheet.getCell("F8").value).toBe(200000);
     expect(sheet.getCell("G8").value).toBe(150000);
+    expect(sheet.getCell("H8").value).toBe(0);
     expect(sheet.getCell("F8").numFmt).toContain("so'm");
     expect(sheet.getCell("A7").font.bold).toBe(true);
     expect(sheet.views[0].state).toBe("frozen");
-    expect(sheet.autoFilter).toBe("A7:G8");
+    expect(sheet.autoFilter).toBe("A7:H8");
   });
 
   it("bo'sh hisobotda ham sarlavha va jamilar bor", async () => {
@@ -45,6 +46,6 @@ describe("Excel hisobot", () => {
     expect(sheet.rowCount).toBe(7);
     expect(sheet.getCell("A4").value).toBe(0);
     expect(sheet.getCell("A7").value).toBe("Bola");
-    expect(sheet.autoFilter).toBe("A7:G7");
+    expect(sheet.autoFilter).toBe("A7:H7");
   });
 });

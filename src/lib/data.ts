@@ -17,6 +17,13 @@ export async function fetchAll<T>(
 export type Child = {
   id: string;
   group_id: string;
+  admitted_on:string;
+  first_bill:string;
+  second_phone:string;
+  discount:number;
+  opening_credit:number;
+  leave_start:string|null;
+  leave_end:string|null;
   first_name: string;
   last_name: string;
   phone: string;
@@ -37,10 +44,10 @@ export const listChildren = (db: SupabaseClient) =>
     db.from("children").select("*").order("last_name").order("first_name").order("id").range(a, b),
   );
 
-export async function getBalances(db: SupabaseClient): Promise<Map<string, Balance>> {
+export async function getBalances(db: SupabaseClient, period?:string): Promise<Map<string, Balance>> {
   const { error } = await db.rpc("ensure_charges");
   if (error) throw new Error(error.message);
-  const rows = await fetchAll<Balance>((a, b) => db.from("child_balances").select("*").order("child_id").range(a, b));
+  const rows = await fetchAll<Balance>((a, b) => (period ? db.rpc("balances_at",{period_start:period}).select("*") : db.from("child_balances").select("*")).order("child_id").range(a, b));
   return new Map(rows.map((r) => [r.child_id, r]));
 }
 

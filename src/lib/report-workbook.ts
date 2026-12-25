@@ -22,9 +22,10 @@ export function createReportWorkbook(report: Report, financialDues: ExpenseDue[]
     { width: 19 },
     { width: 22 },
     { width: 24 },
+    { width: 22 },
   ];
 
-  sheet.mergeCells("A1:G1");
+  sheet.mergeCells("A1:H1");
   const title = sheet.getCell("A1");
   title.value = "Bog'cha CRM — Oylik hisobot";
   title.fill = { type: "pattern", pattern: "solid", fgColor: { argb: headerColor } };
@@ -32,7 +33,7 @@ export function createReportWorkbook(report: Report, financialDues: ExpenseDue[]
   title.alignment = { vertical: "middle", indent: 1 };
   sheet.getRow(1).height = 36;
 
-  sheet.mergeCells("A2:G2");
+  sheet.mergeCells("A2:H2");
   const period = sheet.getCell("A2");
   period.value = `Oy: ${report.month}  |  O'qish kunlari: ${report.studyDays}`;
   period.font = { name: "Calibri", size: 11, color: { argb: "FF475569" } };
@@ -42,7 +43,7 @@ export function createReportWorkbook(report: Report, financialDues: ExpenseDue[]
   const summaries = [
     { labelRange: "A3:B3", valueRange: "A4:B4", label: "Tushum", value: report.income, color: "FF047857", background: "FFECFDF5" },
     { labelRange: "C3:D3", valueRange: "C4:D4", label: "Xarajat", value: report.expense, color: "FFB45309", background: "FFFFFBEB" },
-    { labelRange: "E3:G3", valueRange: "E4:G4", label: "Farq (Sof)", value: report.income - report.expense, color: report.income < report.expense ? "FFB91C1C" : "FF4338CA", background: "FFEEF2FF" },
+    { labelRange: "E3:H3", valueRange: "E4:H4", label: "Farq (Sof)", value: report.income - report.expense, color: report.income < report.expense ? "FFB91C1C" : "FF4338CA", background: "FFEEF2FF" },
   ];
   for (const summary of summaries) {
     sheet.mergeCells(summary.labelRange);
@@ -62,15 +63,15 @@ export function createReportWorkbook(report: Report, financialDues: ExpenseDue[]
   sheet.getRow(4).height = 33;
   sheet.getRow(5).height = 12;
 
-  sheet.mergeCells("A6:G6");
+  sheet.mergeCells("A6:H6");
   const section = sheet.getCell("A6");
-  section.value = "Bolalar — davomat va qarz (qarz bugungi holat bo'yicha)";
+  section.value = "Bolalar — davomat, tanlangan oy bo‘yicha qarz va avans";
   section.font = { name: "Calibri", size: 12, bold: true, color: { argb: headerColor } };
   section.alignment = { vertical: "middle" };
   sheet.getRow(6).height = 27;
 
   const headers = sheet.getRow(7);
-  headers.values = ["Bola", "Guruh", "Telefon", "Kelgan kunlar", "O'qish kunlari", "Qarz", "Shu oy qoldig'i"];
+  headers.values = ["Bola", "Guruh", "Telefon", "Kelgan kunlar", "O'qish kunlari", "Qarz", "Shu oy qoldig'i", "Avans"];
   headers.height = 29;
   headers.eachCell((cell) => {
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: headerColor } };
@@ -80,12 +81,12 @@ export function createReportWorkbook(report: Report, financialDues: ExpenseDue[]
 
   for (const entry of report.rows) {
     // ExcelJS string values are stored as text, including phone numbers and formula-like names.
-    const row = sheet.addRow([entry.name, entry.group, entry.phone, entry.days, report.studyDays, entry.debt, entry.currentDue]);
+    const row = sheet.addRow([entry.name, entry.group, entry.phone, entry.days, report.studyDays, entry.debt, entry.currentDue, entry.advance]);
     row.height = 25;
     row.eachCell({ includeEmpty: true }, (cell, column) => {
       cell.font = {
         name: "Calibri", size: 11,
-        color: { argb: column >= 6 && Number(cell.value) > 0 ? "FFB91C1C" : "FF1E293B" },
+        color: { argb: column === 8 && Number(cell.value)>0 ? "FF047857" : column >= 6 && Number(cell.value) > 0 ? "FFB91C1C" : "FF1E293B" },
       };
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: row.number % 2 === 0 ? "FFF1F5F9" : "FFFFFFFF" } };
       cell.alignment = { vertical: "middle", horizontal: column <= 3 ? "left" : column <= 5 ? "center" : "right", indent: column <= 3 || column >= 6 ? 1 : 0 };
@@ -93,7 +94,7 @@ export function createReportWorkbook(report: Report, financialDues: ExpenseDue[]
       if (column === 3) cell.numFmt = "@";
     });
   }
-  sheet.autoFilter = `A7:G${sheet.rowCount}`;
+  sheet.autoFilter = `A7:H${sheet.rowCount}`;
   const finance = workbook.addWorksheet("Xarajatlar", { views: [{ state: "frozen", ySplit: 2, showGridLines: false }] });
   finance.columns = [{ width: 38 }, { width: 28 }, { width: 20 }, { width: 20 }, { width: 22 }, { width: 22 }];
   finance.mergeCells("A1:F1");

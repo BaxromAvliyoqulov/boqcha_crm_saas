@@ -108,6 +108,9 @@ export function AppNav({
     const permission = PERMISSION_SECTIONS.find((section) => section.path === link.href)?.page;
     return permission && hasPermission(access, permission);
   });
+  if (hasPermission(access,"reports.view") || hasPermission(access,"payments.receive")) {
+    desktopLinks.push({href:"/finance",label:"Moliya",short:"Moliya",icon:"expenses"});
+  }
   if (role === "owner") {
     if (hasPlanFeature(access, "roles.manage")) desktopLinks.push({ href: "/roles", label: "Rollar", short: "Rollar", icon: "lock" });
     desktopLinks.push({ href: "/plan", label: "Mening tarifim", short: "Tarif", icon: "reports" });

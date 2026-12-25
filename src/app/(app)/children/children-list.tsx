@@ -10,6 +10,7 @@ export type ChildRow = {
   id: string;
   name: string;
   phone: string;
+  secondPhone: string;
   groupId: string;
   groupName: string;
   status: "active" | "left";
@@ -81,7 +82,7 @@ export function ChildrenList({
       if (filter === "no_face" && !(r.status === "active" && !r.hasFace)) return false;
       if (filter === "left" && r.status !== "left") return false;
       if (group && r.groupId !== group) return false;
-      if (q && !`${r.name} ${r.phone} ${r.groupName}`.toLowerCase().includes(q)) return false;
+      if (q && !`${r.name} ${r.phone} ${r.secondPhone} ${r.groupName}`.toLowerCase().includes(q)) return false;
       return true;
     })
     .sort((a, b) => {

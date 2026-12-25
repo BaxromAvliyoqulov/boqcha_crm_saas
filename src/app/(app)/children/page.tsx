@@ -1,3 +1,4 @@
+import { ChildImport } from "./child-import";
 import { resourceQuota } from "@/lib/plan-quota";
 import { quotaFull, QuotaNotice } from "@/components/quota-notice";
 import { requirePermission } from "@/lib/auth";
@@ -36,6 +37,7 @@ export default async function ChildrenPage({ searchParams }: PageProps<"/childre
       id: c.id,
       name: `${c.last_name} ${c.first_name}`,
       phone: c.phone,
+      secondPhone: c.second_phone,
       groupId: c.group_id,
       groupName: groupName.get(c.group_id) ?? "",
       status: c.status,
@@ -46,12 +48,12 @@ export default async function ChildrenPage({ searchParams }: PageProps<"/childre
       advance: b?.advance ?? 0,
       hasFace: faceSet.has(c.id),
       arrivedAt: arrivedMap.get(c.id) ?? null,
-      enrolledOn: c.created_at ? c.created_at.slice(0, 10) : null,
+      enrolledOn: c.admitted_on,
     };
   });
 
   return (
-    <div className="grid gap-4"><QuotaNotice quota={quota} owner={profile.role === "owner"} /><ChildrenList
+    <div className="grid gap-4"><QuotaNotice quota={quota} owner={profile.role === "owner"} />{hasPermission(access,"children.create") && hasPermission(access,"children.manage") && !quotaFull(quota) && <div className="justify-self-end"><ChildImport groups={groups.map(g=>g.name)} /></div>}<ChildrenList
       rows={rows}
       canCreate={hasPermission(access, "children.create") && !quotaFull(quota)}
       groups={groups}

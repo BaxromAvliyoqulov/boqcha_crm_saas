@@ -93,11 +93,11 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
           <div className="flex items-center justify-between px-2.5 pt-2 pb-3">
             <div>
               <h2>Bolalar: davomat va qarz</h2>
-              <p className="text-xs text-slate-500">O&apos;qish kunlari: {r.studyDays}. Qarz ustuni bugungi holat.</p>
+              <p className="text-xs text-slate-500">O&apos;qish kunlari: {r.studyDays}. Qarz va qoldiq tanlangan oy bo‘yicha.</p>
             </div>
           </div>
           {r.rows.length > 0 ? (
-            <table className="table">
+            <div className="overflow-x-auto"><table className="table">
               <thead>
                 <tr>
                   <th>Bola</th>
@@ -105,6 +105,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                   <th>Keldi</th>
                   <th>Davomat</th>
                   <th className="text-right">Qarz</th>
+                  <th className="text-right">Oy qoldig‘i</th><th className="text-right">Avans</th>
                 </tr>
               </thead>
               <tbody>
@@ -127,11 +128,13 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                       <td className={`text-right font-semibold tabular-nums whitespace-nowrap ${row.debt ? "text-red-700" : "text-slate-400"}`}>
                         {row.debt ? money(row.debt) : "0 so'm"}
                       </td>
+                      <td className="text-right whitespace-nowrap">{money(row.currentDue)}</td>
+                      <td className="text-right whitespace-nowrap text-emerald-700">{money(row.advance)}</td>
                     </tr>
                   );
                 })}
               </tbody>
-            </table>
+            </table></div>
           ) : (
             <p className="py-8 text-center text-sm text-slate-500">Bu oy uchun ma&apos;lumot yo&apos;q.</p>
           )}
