@@ -83,6 +83,7 @@ export async function submitPayment(form: FormData) {
     receipt:receipt.toString("base64"), fingerprint:createHash("sha256").update(receipt).digest("hex"),
   }).select("id").single();
   if (error?.code === "23505") return "Chek yuborilgan yoki ochiq to‘lov mavjud. Holatni yangilang.";
+  if (error?.message === "scheduled") return "Keyingi tarif rejalashtirilgan. To‘lovdan oldin administrator bilan bog‘laning.";
   if (error) return issue("payment.insert");
   after(async () => {
     try { await notifyPayment(data.id); } catch { issue("payment.notify"); }

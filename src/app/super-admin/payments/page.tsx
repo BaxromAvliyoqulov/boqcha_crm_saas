@@ -10,28 +10,32 @@ import { reference, states, type Payment } from "@/lib/payment";
 import { fetchAll } from "@/lib/data";
 import { configure, resend, review } from "./actions";
 
+const channels: Record<string,string> = {cash:"Naqd",card:"Karta",transfer:"Bank o‘tkazmasi",telegram:"Telegram",panel:"Panel"};
+
 export default async function Payments({searchParams}:PageProps<"/super-admin/payments">) {
   await requirePlatformAdmin();
   const db = createAdmin();
   const params = await searchParams;
   const filter = typeof params.state==="string" && Object.hasOwn(states,params.state) ? params.state : "";
+  const channel = typeof params.channel==="string" && Object.hasOwn(channels,params.channel) ? params.channel : "";
   const query = typeof params.q==="string" ? params.q.trim().toLowerCase() : "";
   const [settings,rows,subscriptions] = await Promise.all([
     db.from("billing_config").select("phone,username,qr,pay_url,admin_id").eq("id",1).single(),
-    fetchAll<Payment>((a,b)=>db.from("saas_payments").select("id,org_id,org_name,owner_name,phone,price,days,plan_name,state,created_at,decided_at,channel,notified").order("created_at",{ascending:false}).order("id").range(a,b)),
+    fetchAll<Payment>((a,b)=>db.from("saas_payments").select("id,org_id,org_name,owner_name,phone,price,days,plan_name,state,created_at,decided_at,channel,notified,paid_on,payment_ref,manual_note").order("created_at",{ascending:false}).order("id").range(a,b)),
     db.from("saas_subscriptions").select("org_id",{head:true,count:"exact"}).eq("status","active").eq("suspended",false).gt("price",0).lte("starts_on",today()).gte("ends_on",today()),
   ]);
   if (settings.error || subscriptions.error) throw Error("To‘lovlar yuklanmadi");
   const config = settings.data, paired = !!config.admin_id;
   const pending = rows.filter(r=>r.state==="pending");
-  const monthly = rows.filter(r=>r.state==="approved" && r.decided_at && today(new Date(r.decided_at)).slice(0,7)===today().slice(0,7));
-  const filtered = rows.filter(r=>(!filter || r.state===filter) && (!query || [reference(r.id),r.org_name,r.plan_name,r.owner_name,r.phone,r.phone.replaceAll(" ","")].join(" ").toLowerCase().includes(query)));
+  const monthly = rows.filter(r=>r.state==="approved" && (r.paid_on ?? (r.decided_at ? today(new Date(r.decided_at)) : "")).slice(0,7)===today().slice(0,7));
+  const filtered = rows.filter(r=>(!channel || r.channel===channel) && (!filter || r.state===filter) && (!query || [r.payment_ref,reference(r.id),r.org_name,r.plan_name,r.owner_name,r.phone,r.phone.replaceAll(" ","")].join(" ").toLowerCase().includes(query)));
   const page = Math.max(1, Math.min(Math.ceil(filtered.length/20), Math.floor(Number(params.page)) || 1));
-  const link = (page:number)=>"/super-admin/payments?"+new URLSearchParams({q:query,state:filter,page:String(page)});
+  const link = (page:number)=>"/super-admin/payments?"+new URLSearchParams({q:query,channel,state:filter,page:String(page)});
   return <>
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div><h1>To‘lovlar</h1><p className="text-sm text-slate-500">Obuna tushumlari va mijozlarning cheklari</p></div>
       <div className="flex flex-wrap gap-2">
+        <Link href="/super-admin?tab=orgs" className="btn">+ Qo‘lda to‘lov · Bog‘chani tanlash</Link>
         <Link href="/super-admin/bot" className="btn-light">{paired ? "Bot adminlari" : "Botni ulash"}</Link>
         <CreateModal triggerLabel="To‘lov va aloqa" title="To‘lov va aloqa sozlamalari">
           <ActionForm action={configure} submit="Saqlash" closeOnSuccess className="grid gap-3">
@@ -55,6 +59,7 @@ export default async function Payments({searchParams}:PageProps<"/super-admin/pa
     ].map(([label,value])=><div key={label} className="card p-4"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-xl font-bold">{value}</p></div>)}</div>
     <form className="flex flex-wrap gap-2">
       <input className="input min-w-0 flex-1" aria-label="Qidirish" name="q" placeholder="Bog‘cha, telefon yoki chek raqami" defaultValue={query}/>
+      <select name="channel" className="input w-auto" aria-label="To‘lov usuli" defaultValue={channel}><option value="">Barcha usullar</option>{Object.entries(channels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
       <select name="state" className="input w-auto" aria-label="Holat" defaultValue={filter}><option value="">Barcha holatlar</option>{Object.entries(states).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select>
       <button className="btn-light">Qidirish</button>
     </form>
@@ -67,10 +72,10 @@ export default async function Payments({searchParams}:PageProps<"/super-admin/pa
       <div className="grid gap-2 text-sm sm:grid-cols-3">
         <div>{p.owner_name}<br/><a className="text-indigo-700" href={"tel:"+p.phone.replaceAll(" ","")}>{p.phone}</a></div>
         <div>{p.plan_name} · {p.days} kun<br/><b>{money(p.price)}</b></div>
-        <div>{date(today(new Date(p.created_at)))} · {time(p.created_at)}<br/>{p.channel ?? (p.notified ? "Telegramga yuborilgan" : "Telegramga yuborilmagan")}</div>
+        <div>{date(today(new Date(p.created_at)))} · {time(p.created_at)}<br/>{p.channel ? channels[p.channel] ?? p.channel : (p.notified ? "Telegramga yuborilgan" : "Telegramga yuborilmagan")}</div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <a className="btn-light" target="_blank" rel="noreferrer" href={"/super-admin/payments/receipt/"+p.id}>Chekni ochish ↗</a>
+        {p.paid_on ? <p className="break-all text-sm">Pul olindi · {date(p.paid_on)} · Hujjat № {p.payment_ref} {p.manual_note && " · "+p.manual_note}</p> : <a className="btn-light" target="_blank" rel="noreferrer" href={"/super-admin/payments/receipt/"+p.id}>Chekni ochish ↗</a>}
         {p.state==="pending" && <>
           <ActionForm action={review.bind(null,p.id,true)} className="inline" submit="Tasdiqlash" confirm={money(p.price)+" hisobga tushdimi? Tasdiqlasangiz obuna avtomatik yangilanadi."}/>
           <ActionForm action={review.bind(null,p.id,false)} className="inline" buttonClass="btn-light" submit="Rad etish" confirm="Chek rad etilsinmi?"/>

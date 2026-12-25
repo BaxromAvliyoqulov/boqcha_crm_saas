@@ -62,6 +62,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/20261227000000_bot_helpers.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261228000000_account_recovery.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261229000000_child_finance.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261230000000_saas_operations.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -789,4 +790,38 @@ it("simulates 4 January intake, January close and February receipts on a local d
     expect(await as(user,`select opening_period::text, public.current_period()::text as current_month from children where id='${next.id}'`)).toEqual([{opening_period:"2027-02-01",current_month:"2027-02-01"}]);
     expect(await as(user,`select debt from balances_at('2027-01-01') where child_id='${next.id}'`)).toEqual([{debt:0}]);
   } finally { await db.exec("rollback"); }
+});
+
+it("books one payment, preserves days and isolates future subscription changes", async () => {
+  const [a,o,p,r,q,user] = [881,882,883,884,885,886].map(id);
+  await db.exec(`insert into auth.users(id,email) values ('${a}','op@platform.boqcha.app'),('${user}','ops@users.boqcha.app');
+    insert into saas_admins(id,full_name,login) values ('${a}','Ops','op');
+    insert into organizations(id,name) values ('${o}','Ops');
+    insert into profiles(id,org_id,role,login,full_name) values ('${user}','${o}','owner','ops','Ops');
+    insert into saas_plans(id,name,price,duration_days) values ('${p}','Ops package',90000,30)`);
+  const book=(key:string,day="local_today()",kind="cash",ref="doc1")=>`select book_subscription('${key}','${o}','${p}',90000,30,'${kind}',${day},'${ref}','',(select updated_at from saas_subscriptions where org_id='${o}'))`;
+  const interval=`select ends_on-local_today() as days,suspended from saas_subscriptions where org_id='${o}'`;
+  await expect(as(user,book(r))).rejects.toThrow(/not allowed/);
+  await as(a,book(r));
+  await as(a,book(r));
+  expect(await as(a,interval)).toEqual([{days:29,suspended:false}]);
+  await expect(as(a,book(id(889)))).rejects.toThrow(/duplicate/);
+  await as(a,book(id(889),"local_today()","transfer","doc2"));
+  expect(await as(a,interval)).toEqual([{days:59,suspended:false}]);
+  expect(await as(a,"select (platform_totals()->>'manual')::int as total")).toEqual([{total:180000}]);
+  await expect(as(a,book(q,"local_today()+1","schedule"))).rejects.toThrow(/overlap/);
+  await as(a,book(q,"local_today()+60","schedule"));
+  await as(a,`select cancel_schedule('${q}')`);
+  await as(a,book(id(887),"local_today()+60","schedule"));
+  await expect(as(a,`update saas_plans set active=false where id='${p}'`)).rejects.toThrow(/scheduled/);
+  expect(await as(user,"select * from saas_schedule")).toEqual([]);
+  await as(a,"select apply_due_schedules()");
+  expect(await as(a,interval)).toEqual([{days:59,suspended:false}]);
+  await as(a,`select saas_suspend_subscription('${o}',true)`);
+  await db.exec(`update saas_schedule set starts_on=local_today(),ends_on=local_today()+29 where id='${id(887)}'`);
+  await as(OWNER,"select apply_due_schedules()");
+  expect(await as(a,interval)).toEqual([{days:59,suspended:true}]);
+  await as(user,"select apply_due_schedules()");
+  await as(a,"select apply_due_schedules()");
+  expect(await as(a,interval)).toEqual([{days:29,suspended:true}]);
 });

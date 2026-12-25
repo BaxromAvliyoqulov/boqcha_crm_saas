@@ -14,7 +14,17 @@ export type Organization = { id: string; name: string; contact_phone: string; cr
 export type Owner = { id: string; org_id: string; login: string; full_name: string; access_enabled: boolean };
 export type SubscriptionState = "active" | "trial" | "expired" | "suspended" | "pending";
 
+export async function applyDue(db: SupabaseClient) {
+  const {error} = await db.rpc("apply_due_schedules");
+  if (error) throw new Error("Obuna rejasini tekshirib bo‘lmadi");
+}
+
+export type Schedule = {id:string; org_id:string; plan_id:string; starts_on:string; ends_on:string; price:number};
+export const listSchedules = (db:SupabaseClient) => fetchAll<Schedule>((a,b)=>
+  db.from("saas_schedule").select("id,org_id,plan_id,starts_on,ends_on,price").eq("state","planned").order("starts_on").order("id").range(a,b));
+
 export async function accountStatus(db: SupabaseClient): Promise<AccountStatus> {
+  await applyDue(db);
   const { data, error } = await db.rpc("saas_account_status");
   if (error) throw new Error("Account access could not be checked");
   return data as AccountStatus;
@@ -28,6 +38,7 @@ export const requirePlatformAdmin = cache(async () => {
   const { data: admin, error } = await supabase.from("saas_admins").select("id,full_name,login").eq("id", id).maybeSingle<{ id: string; full_name: string; login: string }>();
   if (error) throw new Error("Platform access could not be checked");
   if (!admin) redirect("/");
+  await applyDue(supabase);
   return { supabase, admin };
 });
 

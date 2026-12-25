@@ -6,7 +6,7 @@ import { validPlanFeatures } from "@/lib/plan-features";
 import { requirePlatformAdmin } from "@/lib/saas";
 import { createAdmin } from "@/lib/supabase/server";
 import { text, type ActionState } from "@/lib/action";
-import { loginToEmail } from "@/lib/format";
+import { loginToEmail, today } from "@/lib/format";
 
 function refresh(org?: string) {
   revalidatePath("/super-admin");
@@ -14,6 +14,8 @@ function refresh(org?: string) {
 }
 
 function errorMessage(error: { code?: string; message: string }): ActionState {
+  if (error.message === "scheduled") return {error:"Bu tarif yoki bog‘chada reja mavjud. Avval rejani bekor qiling."};
+  if (error.message === "stale") return {error:"Ma’lumot o‘zgardi. Sahifani yangilang."};
   if (error.code === "23505") return { error: "Bu nom yoki login allaqachon mavjud." };
   if (error.code === "42501") return { error: "Amal uchun ruxsat yo'q." };
   if (error.code === "23514" || error.code === "22023") return { error: "Tarif, egasi yoki kiritilgan ma'lumotlarni tekshiring." };
@@ -150,6 +152,7 @@ export async function saveSubscription(org: string, _: ActionState, data: FormDa
   const { supabase } = await requirePlatformAdmin();
   const plan = text(data, "plan_id"), status = text(data, "status"), starts = text(data, "starts_on"), ends = text(data, "ends_on");
   if (!plan || !["trial", "active"].includes(status) || !validDate(starts) || !validDate(ends) || ends < starts) return { error: "Tarif va obuna sanalarini tekshiring." };
+  if (starts>today()) return {error:"Kelajak sanasi uchun Rejalashtirish tugmasidan foydalaning."};
   const { error } = await supabase.rpc("saas_set_subscription", { organization: org, selected_plan: plan, state: status, start_date: starts, end_date: ends });
   if (error) return errorMessage(error);
   refresh(org);
@@ -170,4 +173,29 @@ export async function suspendSubscription(org: string, paused: boolean): Promise
   if (error) return errorMessage(error);
   refresh(org);
   return { ok: paused ? "Kirish to'xtatildi." : "Kirish qayta yoqildi." };
+}
+
+export async function book(org: string, key: string, version: string, _: ActionState, data: FormData): Promise<ActionState> {
+  const { supabase } = await requirePlatformAdmin();
+  const operation = text(data,"operation");
+  const { error } = await supabase.rpc("book_subscription", {
+    booking:key, organization:org, tariff:text(data,"plan_id"), amount:Number(data.get("amount")),
+    term:Number(data.get("term")), operation, entry_day:text(data,"day"),
+    reference_no:text(data,"reference"), memo:text(data,"memo"), version_stamp:version,
+  });
+  if (error?.code === "23505") return {error:"Bu hujjat avval kiritilgan. To‘lovlar tarixini tekshiring."};
+  if (error?.message === "pending") return {error:"Avval mijoz yuborgan chekni ko‘rib chiqing."};
+  if (error?.message === "overlap") return {error:"Boshlanishni amaldagi muddatdan keyin belgilang."};
+  if (error?.message === "invalid payment") return {error:"To‘lov sanasi, hujjat raqami va obuna holatini tekshiring."};
+  if (error) return errorMessage(error);
+  revalidatePath("/super-admin","layout");
+  return {ok:operation==="schedule" ? "Keyingi obuna rejalashtirildi." : "To‘lov qayd etildi va obuna yangilandi."};
+}
+
+export async function cancelBooking(key: string): Promise<ActionState> {
+  const {supabase} = await requirePlatformAdmin();
+  const {error} = await supabase.rpc("cancel_schedule",{booking:key});
+  if (error) return errorMessage(error);
+  revalidatePath("/super-admin","layout");
+  return {ok:"Reja bekor qilindi. Joriy obuna saqlandi."};
 }

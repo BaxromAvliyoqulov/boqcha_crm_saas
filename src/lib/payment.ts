@@ -3,6 +3,7 @@ import { money } from "./format";
 export type Payment = {
   id: string; org_id: string; org_name: string; owner_name: string; phone: string; plan_name: string;
   price: number; days: number; state: "pending" | "approved" | "rejected"; created_at: string;
+  paid_on?:string|null; payment_ref?:string|null; manual_note?:string|null;
   decided_at: string | null; channel: string | null; notified: boolean;
 };
 export const states = { pending: "Kutilmoqda", approved: "Tasdiqlangan", rejected: "Rad etilgan" };

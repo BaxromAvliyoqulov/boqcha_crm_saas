@@ -2,7 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "./supabase/server";
-import { accountStatus } from "./saas";
+import { accountStatus, applyDue } from "./saas";
 import { firstAllowedPath, hasPermission, type AccessContext, type Permission } from "./permissions";
 import { ALL_PLAN_FEATURES, hasPlanFeature, type PlanFeature } from "./plan-features";
 
@@ -19,6 +19,7 @@ export const getSession = cache(async () => {
   const { data } = await supabase.auth.getClaims();
   const userId = typeof data?.claims?.sub === "string" ? data.claims.sub : null;
   if (!userId) redirect("/login");
+  await applyDue(supabase);
   const { data: profile } = await supabase.from("profiles")
     .select("id, org_id, role, full_name, can_take_payments").eq("id", userId).single<Profile>();
   if (!profile) {
