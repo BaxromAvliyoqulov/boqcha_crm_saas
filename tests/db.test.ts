@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 const STUB = `
 create role anon; create role authenticated; create role service_role bypassrls;
 create schema auth; create schema storage;
-create table auth.users (id uuid primary key, email text);
+create table auth.users (id uuid primary key, email text, encrypted_password text);
 create function auth.uid() returns uuid language sql stable
   as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
 grant usage on schema auth, storage to authenticated;
@@ -60,6 +60,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/20261225000000_upgrade_requests.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261226000000_billing.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261227000000_bot_helpers.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261228000000_account_recovery.sql", "utf8"));
 }, 60_000);
 
 describe("ruxsatlar", () => {
@@ -673,4 +674,16 @@ it("bot helpers start disabled, cannot be read by tenants and reset on unlink",a
   await admin("update bot_helpers set enabled=true");
   await admin("update billing_config set chat_id=null,admin_id=null");
   expect(await admin("select * from bot_helpers")).toEqual([]);
+});
+
+it("restricts recovery codes, consumes once and revokes on password change", async()=>{
+  const issue = `insert into account_recovery values ('${OWNER}',repeat('a',64),now()+interval '15 minutes')`;
+  await admin(issue);
+  await expect(as(OWNER,"select * from account_recovery")).rejects.toThrow(/permission denied/);
+  const consume = "delete from account_recovery where digest=repeat('a',64) and expires_at>now() returning user_id";
+  expect(await admin(consume)).toEqual([{user_id:OWNER}]);
+  expect(await admin(consume)).toEqual([]);
+  await admin(issue);
+  await admin(`update auth.users set encrypted_password='changed' where id='${OWNER}'`);
+  expect(await admin(consume)).toEqual([]);
 });

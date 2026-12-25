@@ -1,5 +1,6 @@
 "use client";
 
+import { RecoveryCode } from "@/components/recovery";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { hasPlanFeature } from "@/lib/plan-features";
@@ -101,7 +102,7 @@ export function AppNav({
     setLocked(true);
   };
 
-  const handleUnlock = useCallback(() => setLocked(false), []);
+  const handleUnlock = useCallback(() => { setLocked(false); setHasPin(Boolean(readStoredPin(userId))); }, [userId]);
 
   const desktopLinks = OWNER_LINKS.filter((link) => {
     const permission = PERMISSION_SECTIONS.find((section) => section.path === link.href)?.page;
@@ -169,6 +170,7 @@ export function AppNav({
               <p className="text-xs text-slate-500">{access.role_name}</p>
             </div>
           </div>
+          <RecoveryCode />
           <form action={signOutAction}>
             <button className="btn-light w-full">Chiqish</button>
           </form>
@@ -221,9 +223,10 @@ export function AppNav({
       {moreOpen && (
         <div className="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[2px] md:hidden" onClick={() => setMoreOpen(false)}>
           <div
-            className="fixed inset-x-3 bottom-24 grid gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl"
+            className="fixed inset-x-3 bottom-24 grid max-h-[78dvh] overflow-y-auto gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
+            <RecoveryCode />
             {mobileSecondary.map((l) => {
               const active = isActive(l.href);
               return (
@@ -282,7 +285,6 @@ export function AppNav({
               </Link>
             );
           })}
-          {mobileSecondary.length > 0 ? (
             <button
               type="button"
               onClick={() => setMoreOpen((v) => !v)}
@@ -295,20 +297,6 @@ export function AppNav({
               </span>
               <span>Bo&apos;limlar</span>
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setPinModalOpen(true)}
-              className={`flex min-h-[58px] flex-col items-center justify-center gap-1 text-[11px] font-medium transition ${
-                hasPin ? "text-indigo-600" : "text-slate-500"
-              }`}
-            >
-              <span className={`rounded-full px-3 py-1 transition ${hasPin ? "bg-indigo-50" : ""}`}>
-                <NavIcon name="lock" active={hasPin} />
-              </span>
-              <span>PIN-kod</span>
-            </button>
-          )}
         </div>
       </nav>
     </>

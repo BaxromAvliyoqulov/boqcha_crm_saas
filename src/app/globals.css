@@ -67,3 +67,12 @@
     background: #ffffff !important;
   }
 }
+
+.auth-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 50% 0%, #e0e7ff, transparent 62%), #f8fafc;
+}
+.auth-screen .input, .auth-screen .btn { min-height: 48px; font-size: 16px; }

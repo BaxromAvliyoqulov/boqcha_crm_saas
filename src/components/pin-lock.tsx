@@ -1,5 +1,8 @@
 "use client";
 
+import Image from "next/image";
+import { verifyPinFallback } from "@/app/recovery-actions";
+import { PasswordInput } from "./password-input";
 import { useEffect, useState } from "react";
 
 const pinKey = (userId: string) => `boqcha_pin_v1:${userId}`;
@@ -77,7 +80,7 @@ function PinPad({
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
   return (
-    <div className="grid justify-items-center gap-5">
+    <div className="mx-auto grid w-full max-w-[320px] justify-items-center gap-0">
       <div className={`flex gap-3.5 ${shake ? "animate-[pin-shake_0.35s_ease-in-out]" : ""}`} aria-label={`${value.length} / 4 raqam`}>
         {[0, 1, 2, 3].map((i) => (
           <span
@@ -92,14 +95,14 @@ function PinPad({
           />
         ))}
       </div>
-      {error && <p className="text-center text-xs font-medium text-red-600">{error}</p>}
-      <div className="grid w-full max-w-[260px] grid-cols-3 gap-3">
+      <p role="alert" className="min-h-7 pt-1 text-center text-xs font-medium text-red-600">{error}</p>
+      <div className="grid w-full touch-manipulation grid-cols-3 gap-3">
         {keys.map((k) => (
           <button
             key={k}
             type="button"
             onClick={() => press(k)}
-            className="flex h-15 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-xl font-semibold text-slate-900 shadow-xs transition active:scale-95 active:bg-indigo-50"
+            className="flex h-[clamp(48px,8dvh,68px)] items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-2xl font-semibold text-slate-900 shadow-xs transition active:scale-95 active:bg-indigo-50"
           >
             {k}
           </button>
@@ -107,14 +110,14 @@ function PinPad({
         <button
           type="button"
           onClick={() => onChange("")}
-          className="flex h-15 items-center justify-center rounded-2xl text-xs font-medium text-slate-500 transition active:bg-slate-100"
+          className="flex h-[clamp(48px,8dvh,68px)] items-center justify-center rounded-2xl text-xs font-medium text-slate-500 transition active:bg-slate-100"
         >
-          Toza
+          Tozalash
         </button>
         <button
           type="button"
           onClick={() => press("0")}
-          className="flex h-15 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-xl font-semibold text-slate-900 shadow-xs transition active:scale-95 active:bg-indigo-50"
+          className="flex h-[clamp(48px,8dvh,68px)] items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-2xl font-semibold text-slate-900 shadow-xs transition active:scale-95 active:bg-indigo-50"
         >
           0
         </button>
@@ -122,7 +125,7 @@ function PinPad({
           type="button"
           onClick={back}
           aria-label="O'chirish"
-          className="flex h-15 items-center justify-center rounded-2xl text-slate-600 transition active:bg-slate-100"
+          className="flex h-[clamp(48px,8dvh,68px)] items-center justify-center rounded-2xl text-slate-600 transition active:bg-slate-100"
         >
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Z" />
@@ -175,38 +178,47 @@ export function PinLockOverlay({
     };
   }, [locked, pin, userId, onUnlock]);
 
+  const [fallback,setFallback] = useState(false);
+  const [pending,setPending] = useState(false);
   if (!locked) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-slate-50 px-6 py-10 md:hidden">
-      <div className="grid justify-items-center gap-2 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-xl font-bold text-white shadow-lg shadow-indigo-600/25">
-          B
-        </span>
-        <p className="text-lg font-bold text-slate-900">Bog&apos;cha CRM</p>
-        <p className="text-sm text-slate-500">{name} · PIN-kodni kiriting</p>
+    <dialog ref={el=>{ if (el && !el.open) el.showModal(); }} onCancel={e=>e.preventDefault()}
+      aria-label="Ilova qulflangan" className="auth-screen fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain">
+      <div className="mx-auto my-auto grid w-full max-w-[320px] gap-[clamp(16px,3.5dvh,32px)]">
+        <header className="grid justify-items-center gap-1.5 text-center">
+          <Image src="/icons/icon-192.png" width={56} height={56} alt="Bog‘cha CRM" className="mb-2 rounded-2xl" />
+          <h1 className="max-w-full break-words text-2xl font-bold text-slate-950">{name}</h1>
+          <p className="text-sm text-slate-600">{fallback ? "PIN-kodni olib tashlash uchun hisob parolini kiriting" : "4 xonali PIN-kodni kiriting"}</p>
+        </header>
+        {fallback ? <form className="grid gap-4" action={async data=>{
+          setPending(true);
+          try {
+            if (await verifyPinFallback(String(data.get("password"))) !== userId) {
+              setError("Parolni tekshiring yoki qayta kiring.");
+              return;
+            }
+            clearStoredPin(userId);
+            setFallback(false);
+            setError("");
+            onUnlock();
+          } catch { setError("Ulanishni tekshirib, qayta urining."); }
+          finally { setPending(false); }
+        }}>
+          <label className="label">Parol<PasswordInput name="password" autoComplete="current-password" required /></label>
+          {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
+          <button disabled={pending} className="btn">Parol bilan kirish</button>
+        </form> : <PinPad value={pin} onChange={v=>{setError(""); setPin(v);}} error={error} shake={shake} />}
+        <div className="grid text-center text-sm font-semibold">
+          <button disabled={pending} type="button" className="min-h-12 text-indigo-700" onClick={()=>{
+            setFallback(!fallback);
+            setError("");
+            setPin("");
+          }}>{fallback ? "PIN-kodga qaytish" : "PIN-kodni unutdingizmi?"}</button>
+          {fallback && <form action={signOutAction}><button disabled={pending} className="min-h-11 text-slate-600">Parolni ham unutdim · Hisobdan chiqish</button></form>}
+        </div>
       </div>
-
-      <PinPad
-        value={pin}
-        onChange={(v) => {
-          setError("");
-          setPin(v);
-        }}
-        error={error}
-        shake={shake}
-      />
-
-      <form action={signOutAction}>
-        <button
-          type="submit"
-          onClick={() => clearStoredPin(userId)}
-          className="text-xs font-medium text-slate-500 underline underline-offset-4"
-        >
-          PIN unutdingizmi? Parol bilan kirish
-        </button>
-      </form>
-    </div>
+    </dialog>
   );
 }
 
@@ -301,7 +313,7 @@ export function PinSettingsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-3 backdrop-blur-[2px] md:hidden" onClick={onClose}>
-      <div className="grid w-full max-w-sm gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="grid max-h-[94dvh] w-full max-w-sm gap-4 overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900">{title}</h2>
           <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100">
@@ -336,4 +348,3 @@ export function PinSettingsModal({
     </div>
   );
 }
-

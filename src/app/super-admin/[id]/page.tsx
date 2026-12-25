@@ -1,3 +1,4 @@
+import { RecoveryCode } from "@/components/recovery";
 import { RequestList } from "../request-list";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
@@ -57,6 +58,7 @@ export default async function OrganizationPage({ params }: PageProps<"/super-adm
         <header className="flex flex-wrap items-center justify-between gap-2"><h2>Egasi va kirish hisobi</h2>
           {!owners.length && <CreateModal triggerLabel="+ Egasi uchun login" title="Egasi hisobini yaratish"><ActionForm action={addOwner.bind(null, id)} submit="Hisob yaratish" closeOnSuccess className="grid gap-3"><OwnerFields /></ActionForm></CreateModal>}</header>
         {owners.length ? owners.map((owner) => <div key={owner.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"><div><p className="font-semibold">{owner.full_name}</p><p className="text-sm text-slate-500">@{owner.login} · {owner.access_enabled ? "Faol hisob" : "Bloklangan hisob"}</p></div>
+          {owner.access_enabled && <RecoveryCode target="owner" id={owner.id} />}
           <CreateModal triggerLabel="Parolni yangilash" title={owner.full_name + " — yangi parol"} buttonClass="btn-light"><ActionForm action={resetOwnerPassword.bind(null, id, owner.id)} submit="Parolni yangilash" className="grid gap-3" closeOnSuccess><label className="label">Yangi parol<PasswordInput name="password" minLength={8} maxLength={128} autoComplete="new-password" required /></label></ActionForm></CreateModal></div>) : <p className="text-sm text-slate-500">Hali egasi uchun login yaratilmagan.</p>}
       </section>
     </div>

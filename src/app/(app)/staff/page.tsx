@@ -1,3 +1,4 @@
+import { RecoveryCode } from "@/components/recovery";
 import { Upgrade } from "@/components/upgrade";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
@@ -169,6 +170,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
                     {owner && (employee.active ? <CreateModal triggerLabel={account ? "Rol va ruxsat" : "Rol berish"} title={`${employee.full_name} — kirish huquqlari`} buttonClass="btn px-2.5 text-xs">
                       <StaffAccessForm employee={employee} account={account} groups={groups} assigned={assigned} roles={roles} />
                     </CreateModal> : <span className="rounded-xl bg-slate-50 p-2 text-center text-xs text-slate-500">Kirish huquqi o&apos;chiq</span>)}
+                    {owner && account && account.access_enabled && <RecoveryCode target="employee" id={account.id} />}
                     {owner && account && <CreateModal triggerLabel="Parolni yangilash" title={`${employee.full_name} — yangi parol`} buttonClass="btn-light px-2.5 text-xs">
                       <ActionForm action={resetStaffPassword.bind(null, employee.id)} submit="Parolni saqlash" className="grid gap-3" closeOnSuccess>
                         <label className="label">Yangi parol<PasswordInput name="password" autoComplete="new-password" minLength={8} required /></label>
